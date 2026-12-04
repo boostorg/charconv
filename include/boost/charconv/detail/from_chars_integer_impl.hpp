@@ -278,27 +278,8 @@ BOOST_CHARCONV_HOST_DEVICE BOOST_CXX14_CONSTEXPR from_chars_result from_chars_in
         }
     }
 
-    BOOST_IF_CONSTEXPR ((std::numeric_limits<Integer>::is_signed && sizeof(Integer) == 16)
-                        #ifdef BOOST_CHARCONV_HAS_INT128
-                        || std::is_same<boost::int128_type, Integer>::value
-                        #endif
-                        )
-    {
-        overflow_value /= unsigned_base;
-        max_digit %= unsigned_base;
-        #ifndef __GLIBCXX_TYPE_INT_N_0
-        if (base != 10)
-        {
-            // Overflow value would cause INT128_MIN in non-base10 to fail
-            overflow_value *= static_cast<Unsigned_Integer>(2);
-        }
-        #endif
-    }
-    else
-    {
-        overflow_value /= unsigned_base;
-        max_digit %= unsigned_base;
-    }
+    overflow_value /= unsigned_base;
+    max_digit %= unsigned_base;
 
     // If the only character was a sign abort now
     if (next == last)
