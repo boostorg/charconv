@@ -348,8 +348,14 @@ BOOST_CHARCONV_HOST_DEVICE BOOST_CHARCONV_CONSTEXPR to_chars_result to_chars_int
 
     Unsigned_Integer unsigned_value {};
     const auto unsigned_base = static_cast<Unsigned_Integer>(base);
-    
-    BOOST_IF_CONSTEXPR (std::numeric_limits<Integer>::is_signed)
+
+    // Older libstdc++ (GCC 9 for one) does not specialize numeric_limits for __int128 in
+    // strict mode, so a negative value would be written as its two's complement bit pattern
+    BOOST_IF_CONSTEXPR (std::numeric_limits<Integer>::is_signed
+                        #ifdef BOOST_CHARCONV_HAS_INT128
+                        || std::is_same<boost::int128_type, Integer>::value
+                        #endif
+                        )
     {
         if (value < static_cast<Integer>(0))
         {
