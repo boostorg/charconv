@@ -21,21 +21,21 @@ namespace
 using boost::int128_type;
 using boost::uint128_type;
 
-constexpr auto uint128_max {~static_cast<uint128_type>(0)};
-constexpr auto int128_max_magnitude {uint128_max >> 1};
+constexpr uint128_type uint128_max {~static_cast<uint128_type>(0)};
+constexpr uint128_type int128_max_magnitude {uint128_max >> 1};
 
 // Digits of v in the given base from the unsigned to_chars overload, with an optional
 // leading '-' and trailing '0'
 std::string to_text(const uint128_type v, const int base, const bool negative = false, const bool append_zero = false)
 {
     char buffer[132] {};
-    auto first {buffer};
+    char* first {buffer};
     if (negative)
     {
         *first++ = '-';
     }
 
-    auto r {boost::charconv::to_chars(first, buffer + sizeof(buffer) - 1, v, base)};
+    auto r = boost::charconv::to_chars(first, buffer + sizeof(buffer) - 1, v, base);
     BOOST_TEST(r.ec == std::errc());
     if (append_zero)
     {
@@ -50,9 +50,9 @@ std::string to_text(const uint128_type v, const int base, const bool negative = 
 template <typename T>
 void check(const std::string& text, const int base, const std::errc expected_ec, const T expected_value)
 {
-    const auto sentinel {static_cast<T>(42)};
-    auto value {sentinel};
-    const auto r {boost::charconv::from_chars(text.data(), text.data() + text.size(), value, base)};
+    const T sentinel {static_cast<T>(42)};
+    T value {sentinel};
+    const auto r = boost::charconv::from_chars(text.data(), text.data() + text.size(), value, base);
 
     BOOST_TEST(r.ec == expected_ec);
     BOOST_TEST(r.ptr == text.data() + text.size());
@@ -74,14 +74,14 @@ void test_unsigned(const int base)
     // One digit too many, and the smallest multiple of base above max
     check<uint128_type>(to_text(uint128_max, base, false, true), base, std::errc::result_out_of_range, 0);
 
-    const auto past_max_text {to_text(uint128_max / static_cast<uint128_type>(base) + 1, base, false, true)};
+    const std::string past_max_text {to_text(uint128_max / static_cast<uint128_type>(base) + 1, base, false, true)};
     check<uint128_type>(past_max_text, base, std::errc::result_out_of_range, 0);
 }
 
 void test_signed(const int base)
 {
-    const auto int128_max {static_cast<int128_type>(int128_max_magnitude)};
-    const auto int128_min {-int128_max - 1};
+    const int128_type int128_max {static_cast<int128_type>(int128_max_magnitude)};
+    const int128_type int128_min {-int128_max - 1};
 
     check<int128_type>(to_text(int128_max_magnitude, base), base, std::errc(), int128_max);
     check<int128_type>(to_text(int128_max_magnitude + 1, base, true), base, std::errc(), int128_min);

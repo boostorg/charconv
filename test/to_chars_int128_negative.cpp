@@ -18,12 +18,12 @@ namespace {
 using boost::int128_type;
 using boost::uint128_type;
 
-constexpr auto int128_max_magnitude {~static_cast<uint128_type>(0) >> 1};
+constexpr uint128_type int128_max_magnitude {~static_cast<uint128_type>(0) >> 1};
 
 // Formats value into buffer and null terminates it
 void format(char (&buffer)[132], const int128_type value, const int base)
 {
-    const auto r {boost::charconv::to_chars(buffer, buffer + sizeof(buffer) - 1, value, base)};
+    const auto r = boost::charconv::to_chars(buffer, buffer + sizeof(buffer) - 1, value, base);
     BOOST_TEST(r.ec == std::errc());
     *r.ptr = '\0';
 }
@@ -33,7 +33,7 @@ void check(const int128_type value, const uint128_type magnitude, const int base
 {
     char expected[132] {};
     expected[0] = '-';
-    const auto r {boost::charconv::to_chars(expected + 1, expected + sizeof(expected) - 1, magnitude, base)};
+    const auto r = boost::charconv::to_chars(expected + 1, expected + sizeof(expected) - 1, magnitude, base);
     BOOST_TEST(r.ec == std::errc());
     *r.ptr = '\0';
 
@@ -47,8 +47,8 @@ void check(const int128_type value, const uint128_type magnitude, const int base
 
 int main()
 {
-    const auto int128_max {static_cast<int128_type>(int128_max_magnitude)};
-    const auto int128_min {static_cast<int128_type>(-int128_max - 1)};
+    const int128_type int128_max {static_cast<int128_type>(int128_max_magnitude)};
+    const int128_type int128_min {static_cast<int128_type>(-int128_max - 1)};
 
     // Literal spellings that do not depend on the unsigned path
     {
