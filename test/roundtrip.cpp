@@ -474,6 +474,8 @@ int main()
 
     #ifdef BOOST_CHARCONV_HAS_FLOAT16
     {
+        // The random float16_t values are not round tripped in hex: to_chars writes zero as 1p-15
+        // and from_chars returns a pointer one character short for inf (both separate defects)
         std::float16_t const small_q = std::pow(1.0F16, -16.0F16);
 
         for( int i = 0; i < N; ++i )
@@ -492,6 +494,7 @@ int main()
         }
 
         test_roundtrip_bv<std::float16_t>();
+        test_roundtrip_bv<std::float16_t>( boost::charconv::chars_format::hex );
     }
     #endif
 
@@ -503,18 +506,23 @@ int main()
         {
             std::bfloat16_t w0 = static_cast<std::bfloat16_t>( rng() ); // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
 
             std::bfloat16_t w1 = static_cast<std::bfloat16_t>( rng() ) * small_q ; // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
 
             std::bfloat16_t w2 = (std::numeric_limits<std::bfloat16_t>::max)() / static_cast<std::bfloat16_t>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
 
             std::bfloat16_t w3 = (std::numeric_limits<std::bfloat16_t>::min)() * static_cast<std::bfloat16_t>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
         }
 
         test_roundtrip_bv<std::bfloat16_t>();
+        test_roundtrip_bv<std::bfloat16_t>( boost::charconv::chars_format::hex );
     }
     #endif
 
