@@ -83,3 +83,4 @@ run to_chars_int128_negative.cpp ;
 run from_chars_int128_bounds.cpp ;
 run github_issue_296.cpp ;
 run to_chars_float_subnormal.cpp ;
+run to_chars_float_short_buffer.cpp ;
