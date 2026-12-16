@@ -380,10 +380,12 @@ BOOST_CHARCONV_HOST_DEVICE BOOST_CHARCONV_CONSTEXPR to_chars_result to_chars_int
     const std::ptrdiff_t output_length = last - first;
 
     constexpr Unsigned_Integer zero = 48U; // Char for '0'
+    // One spare element in front so that end never steps before the start of the array
+    // when every bit is used (base 2), which is not allowed in a constant expression
     constexpr auto buffer_size = sizeof(Unsigned_Integer) * CHAR_BIT;
-    char buffer[buffer_size] {};
-    const char* buffer_end = buffer + buffer_size;
-    char* end = buffer + buffer_size - 1;
+    char buffer[buffer_size + 1] {};
+    const char* buffer_end = buffer + buffer_size + 1;
+    char* end = buffer + buffer_size;
 
     // Work from LSB to MSB
     switch (base)
@@ -456,8 +458,7 @@ BOOST_CHARCONV_HOST_DEVICE BOOST_CHARCONV_CONSTEXPR to_chars_result to_chars_int
         return {last, std::errc::value_too_large};
     }
 
-    boost::charconv::detail::memcpy(first, buffer + (buffer_size - static_cast<unsigned long>(num_chars)),
-                                    static_cast<std::size_t>(num_chars));
+    boost::charconv::detail::memcpy(first, end + 1, static_cast<std::size_t>(num_chars));
 
     return {first + num_chars, std::errc()};
 }
