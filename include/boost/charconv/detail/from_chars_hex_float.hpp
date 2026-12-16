@@ -77,12 +77,35 @@ inline int count_leading_zeros(std::uint64_t v) noexcept
     }
 
     int n {};
-    if ((v >> 32) == 0U) { n += 32; v <<= 32; }
-    if ((v >> 48) == 0U) { n += 16; v <<= 16; }
-    if ((v >> 56) == 0U) { n += 8; v <<= 8; }
-    if ((v >> 60) == 0U) { n += 4; v <<= 4; }
-    if ((v >> 62) == 0U) { n += 2; v <<= 2; }
-    if ((v >> 63) == 0U) { n += 1; }
+    if ((v >> 32) == 0U)
+    {
+        n += 32;
+        v <<= 32;
+    }
+    if ((v >> 48) == 0U)
+    {
+        n += 16;
+        v <<= 16;
+    }
+    if ((v >> 56) == 0U)
+    {
+        n += 8;
+        v <<= 8;
+    }
+    if ((v >> 60) == 0U)
+    {
+        n += 4;
+        v <<= 4;
+    }
+    if ((v >> 62) == 0U)
+    {
+        n += 2;
+        v <<= 2;
+    }
+    if ((v >> 63) == 0U)
+    {
+        n += 1;
+    }
 
     return n;
 }
@@ -90,7 +113,12 @@ inline int count_leading_zeros(std::uint64_t v) noexcept
 // Text beginning with inf or nan is not hex float notation and keeps its own handling
 inline bool starts_nonfinite(const char* first, const char* last) noexcept
 {
-    if (first != last && *first == '-')
+    if (first >= last)
+    {
+        return false;
+    }
+
+    if (*first == '-')
     {
         ++first;
     }
@@ -163,7 +191,7 @@ inline std::errc scan(const char* first, const char* last, scan_result& s) noexc
     s.end = first;
 
     const char* next {first};
-    if (next == last)
+    if (first >= last)
     {
         return std::errc::invalid_argument;
     }

@@ -14,6 +14,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <vector>
 #include <system_error>
 #include <cstddef>
 #include <cstdint>
@@ -247,6 +248,28 @@ void test_invalid()
     BOOST_TEST(r.ptr == buffer);
 }
 
+// last before first is an empty range: nothing is read (the buffer has no terminator, so a read
+// at first is out of bounds under a sanitizer) and nothing is modified
+template <typename T>
+void test_reversed_range()
+{
+    const std::vector<char> buffer {'1', 'p', '+', '0'};
+    const char* const end = buffer.data() + buffer.size();
+    const T sentinel {static_cast<T>(7.5)};
+
+    T v {sentinel};
+    const auto r = boost::charconv::from_chars(end, buffer.data(), v, boost::charconv::chars_format::hex);
+    BOOST_TEST(r.ec == std::errc::invalid_argument);
+    BOOST_TEST(r.ptr == end);
+    BOOST_TEST(v == sentinel);
+
+    T w {sentinel};
+    const auto r2 = boost::charconv::from_chars_erange(end, buffer.data(), w, boost::charconv::chars_format::hex);
+    BOOST_TEST(r2.ec == std::errc::invalid_argument);
+    BOOST_TEST(r2.ptr == end);
+    BOOST_TEST(w == sentinel);
+}
+
 template <typename T>
 void test_string_view()
 {
@@ -293,6 +316,7 @@ void test_type()
     }
 
     test_invalid<T>();
+    test_reversed_range<T>();
     test_string_view<T>();
     test_roundtrip_values<T>();
 }
@@ -342,7 +366,7 @@ void test_long_double()
     check_long_double("-1p-99999999999999999999", -0.0L, true);
 
     // 80 bit extended precision
-    if (std::numeric_limits<long double>::digits == 64)
+    #if BOOST_CHARCONV_LDBL_BITS == 80
     {
         const long double one_ulp {std::nextafter(1.0L, 2.0L)};
         check_long_double("1.0000000000000002p+0", one_ulp);
@@ -358,9 +382,10 @@ void test_long_double()
         check_long_double("-1.ffffffffffffffffp+16383", -inf, true);
         check_long_double("1p+16384", inf, true);
     }
+    #endif
 
     // IEEE binary128 long double
-    if (std::numeric_limits<long double>::digits == 113)
+    #if BOOST_CHARCONV_LDBL_BITS == 128
     {
         const long double one_ulp {std::nextafter(1.0L, 2.0L)};
         check_long_double("1.0000000000000000000000000001p+0", one_ulp);
@@ -373,6 +398,7 @@ void test_long_double()
         check_long_double("1.fffffffffffffffffffffffffffff8p+16383", inf, true);
         check_long_double("1p+16384", inf, true);
     }
+    #endif
 }
 
 #endif // BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
@@ -493,18 +519,22 @@ int main()
     test_type<float>();
 
     #ifndef BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
+    test_reversed_range<long double>();
     test_long_double();
     #endif
 
     #ifdef BOOST_CHARCONV_HAS_QUADMATH
+    test_reversed_range<__float128>();
     test_float128();
     #endif
 
     #ifdef BOOST_CHARCONV_HAS_FLOAT16
+    test_reversed_range<std::float16_t>();
     test_float16();
     #endif
 
     #ifdef BOOST_CHARCONV_HAS_BRAINFLOAT16
+    test_reversed_range<std::bfloat16_t>();
     test_bfloat16();
     #endif
 
