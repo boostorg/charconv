@@ -91,8 +91,9 @@ void exact_fit(const T value, const chars_format fmt, const char* expected)
     BOOST_TEST_EQ(std::string(buf, r.ptr), std::string(expected));
 }
 
+// Literal exact fit checks for the types whose shortest text is exact in every format
 template <typename T>
-void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
+void test_literals(const T zero, const T one, const T one_and_a_half)
 {
     exact_fit(one, chars_format::general, "1");
     exact_fit(one, chars_format::scientific, "1e+00");
@@ -101,7 +102,11 @@ void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
     exact_fit(zero, chars_format::general, "0");
     exact_fit(zero, chars_format::scientific, "0e+00");
     exact_fit(static_cast<T>(-one), chars_format::general, "-1");
+}
 
+template <typename T>
+void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
+{
     sweep_shortest_formats(zero);
     sweep_shortest_formats(static_cast<T>(-zero));
     sweep_shortest_formats(one);
@@ -140,6 +145,9 @@ int main()
         BOOST_TEST(r.ec == std::errc());
         BOOST_TEST_EQ(std::string(buf, r.ptr), std::string("1"));
     }
+
+    test_literals<double>(0.0, 1.0, 1.5);
+    test_literals<float>(0.0F, 1.0F, 1.5F);
 
     test_type<double>(0.0, 1.0, 1.5, 0.1);
     test_type<float>(0.0F, 1.0F, 1.5F, 0.1F);

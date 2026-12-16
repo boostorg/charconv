@@ -580,7 +580,7 @@ namespace boost { namespace charconv { namespace detail { namespace to_chars_det
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, float value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, value, fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, value, fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, float value,
@@ -597,7 +597,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, double value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, value, fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, value, fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, double value,
@@ -616,7 +616,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, long double value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, static_cast<double>(value), fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, static_cast<double>(value), fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, long double value,
@@ -635,7 +635,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, long double value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, value, fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, value, fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, long double value,
@@ -655,7 +655,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, __float128 value, boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, value, fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, value, fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, __float128 value, boost::charconv::chars_format fmt, int precision) noexcept
@@ -675,7 +675,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float16_t value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_16_bit_float_impl(first, last, value, fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, value, fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float16_t value,
@@ -697,7 +697,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float32_t value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, static_cast<float>(value), fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, static_cast<float>(value), fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float32_t value,
@@ -721,7 +721,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float64_t value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, static_cast<double>(value), fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, static_cast<double>(value), fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float64_t value,
@@ -745,7 +745,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float128_t value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_float_impl(first, last, static_cast<__float128>(value), fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, static_cast<__float128>(value), fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::float128_t value,
@@ -765,7 +765,7 @@ boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* la
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::bfloat16_t value,
                                                            boost::charconv::chars_format fmt) noexcept
 {
-    return boost::charconv::detail::to_chars_16_bit_float_impl(first, last, value, fmt, -1);
+    return boost::charconv::detail::to_chars_shortest(first, last, value, fmt);
 }
 
 boost::charconv::to_chars_result boost::charconv::to_chars(char* first, char* last, std::bfloat16_t value,
