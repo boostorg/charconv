@@ -148,13 +148,22 @@ void test_signaling_nan(std::true_type)
 template <typename T>
 void test_signaling_nan(std::false_type) {}
 
-// Quiet and signaling NaN and infinity with both signs, for the types that have them
 template <typename T>
-void test_non_finite_values()
+void test_infinity(std::true_type)
 {
     test_non_finite(std::numeric_limits<T>::infinity());
     test_non_finite(static_cast<T>(-std::numeric_limits<T>::infinity()));
+}
 
+template <typename T>
+void test_infinity(std::false_type) {}
+
+// Quiet and signaling NaN and infinity with both signs, for the types that have them
+// (some standard libraries do not specialize numeric_limits for __float128)
+template <typename T>
+void test_non_finite_values()
+{
+    test_infinity<T>(std::integral_constant<bool, std::numeric_limits<T>::has_infinity>());
     test_quiet_nan<T>(std::integral_constant<bool, std::numeric_limits<T>::has_quiet_NaN>());
     test_signaling_nan<T>(std::integral_constant<bool, std::numeric_limits<T>::has_signaling_NaN>());
 }
