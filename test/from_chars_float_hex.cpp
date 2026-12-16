@@ -20,6 +20,10 @@
 #include <cstring>
 #include <cmath>
 
+#ifdef BOOST_CHARCONV_HAS_QUADMATH
+#include <quadmath.h>
+#endif
+
 namespace {
 
 struct hex_case
@@ -373,6 +377,61 @@ void test_long_double()
 
 #endif // BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
 
+#ifdef BOOST_CHARCONV_HAS_QUADMATH
+
+void check_float128(const char* text, const __float128 expected, const bool range_error = false)
+{
+    const auto len = std::strlen(text);
+    const __float128 sentinel {7.5Q};
+    const auto expected_ec = range_error ? std::errc::result_out_of_range : std::errc();
+
+    __float128 v {sentinel};
+    const auto r = boost::charconv::from_chars_erange(text, text + len, v, boost::charconv::chars_format::hex);
+    const bool ok = r.ec == expected_ec && static_cast<std::size_t>(r.ptr - text) == len && v == expected;
+    if (!BOOST_TEST(ok))
+    {
+        std::cerr << "... __float128 failure for text='" << text << "' ec=" << static_cast<int>(r.ec) << std::endl; // LCOV_EXCL_LINE
+    }
+
+    __float128 w {sentinel};
+    const auto r2 = boost::charconv::from_chars(text, text + len, w, boost::charconv::chars_format::hex);
+    BOOST_TEST(r2.ec == expected_ec);
+    BOOST_TEST(static_cast<std::size_t>(r2.ptr - text) == len);
+    BOOST_TEST(w == (range_error ? sentinel : expected));
+}
+
+void test_float128()
+{
+    const __float128 inf {static_cast<__float128>(std::numeric_limits<double>::infinity())};
+    const __float128 one_ulp {1.0Q + FLT128_EPSILON};
+
+    check_float128("1p+0", 1.0Q);
+    check_float128("1.8p+0", 1.5Q);
+    check_float128("-1.8p+3", -12.0Q);
+    check_float128("1p-1", 0.5Q);
+    check_float128("1p+100", ldexpq(1.0Q, 100));
+    check_float128("1p-100", ldexpq(1.0Q, -100));
+
+    // 113 bit significand: ties both ways and the sticky information past 32 digits
+    check_float128("1.0000000000000000000000000001p+0", one_ulp);
+    check_float128("1.00000000000000000000000000008p+0", 1.0Q);
+    check_float128("1.00000000000000000000000000018p+0", one_ulp + FLT128_EPSILON);
+    check_float128("1.00000000000000000000000000008000001p+0", one_ulp);
+    check_float128("1.00000000000000000000000000000000000000000000000000000001p+0", 1.0Q);
+
+    check_float128("1p-16494", FLT128_DENORM_MIN);
+    check_float128("1p-16495", 0.0Q, true);
+    check_float128("1.8p-16495", FLT128_DENORM_MIN);
+    check_float128("1.ffffffffffffffffffffffffffffp+16383", FLT128_MAX);
+    check_float128("1.fffffffffffffffffffffffffffff8p+16383", inf, true);
+    check_float128("-1.fffffffffffffffffffffffffffff8p+16383", -inf, true);
+    check_float128("1p+16384", inf, true);
+    check_float128("1p-99999999999999999999", 0.0Q, true);
+    check_float128("1p+99999999999999999999", inf, true);
+}
+
+#endif // BOOST_CHARCONV_HAS_QUADMATH
+
 #if defined(BOOST_CHARCONV_HAS_FLOAT16) || defined(BOOST_CHARCONV_HAS_BRAINFLOAT16)
 
 // A value that is a tie for the target type is only a tie if the digits beyond the kept bits are zero,
@@ -435,6 +494,10 @@ int main()
 
     #ifndef BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
     test_long_double();
+    #endif
+
+    #ifdef BOOST_CHARCONV_HAS_QUADMATH
+    test_float128();
     #endif
 
     #ifdef BOOST_CHARCONV_HAS_FLOAT16
