@@ -83,3 +83,8 @@ run to_chars_int128_negative.cpp ;
 run from_chars_int128_bounds.cpp ;
 run github_issue_296.cpp ;
 run to_chars_float_subnormal.cpp ;
+run to_chars_float_precision_overflow.cpp ;
+# Opt-in (allocates 2 GiB, writes about 8 GiB): b2 libs/charconv/test//to_chars_float_huge_precision
+# Kept on one line with a requirement so that the CMake test job, which only reads bare 'run x.cpp ;' lines, skips it
+run to_chars_float_huge_precision.cpp : : : <define>BOOST_CHARCONV_HUGE_BUFFER_TEST=1 ;
+explicit to_chars_float_huge_precision ;
