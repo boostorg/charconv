@@ -1,0 +1,201 @@
+// Copyright 2026 Matt Borland
+// Distributed under the Boost Software License, Version 1.0.
+// https://www.boost.org/LICENSE_1_0.txt
+//
+// to_chars without a precision gives the shortest text, so it must succeed whenever the buffer holds
+// that text, in every format, as std::to_chars does. A buffer one byte shorter must give
+// errc::value_too_large with ptr == last. Nothing may be written at or past last in either case.
+
+#include <boost/charconv.hpp>
+#include <boost/core/lightweight_test.hpp>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <system_error>
+
+using boost::charconv::chars_format;
+
+constexpr std::size_t array_size = 1024;
+constexpr std::size_t max_size = 400;
+
+// Formats value into the first size bytes of a '#' filled array and checks the result against the
+// text that a large buffer gives: success with that text when it fits, value_too_large otherwise
+template <typename T>
+bool check_size(const std::size_t size, const T value, const chars_format fmt, const std::string& text)
+{
+    static char buf[array_size];
+    std::memset(buf, '#', sizeof(buf));
+    char* const last {buf + size};
+
+    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, last, value, fmt)};
+
+    bool untouched {true};
+    for (std::size_t i {size}; i < array_size; ++i)
+    {
+        if (buf[i] != '#')
+        {
+            untouched = false;
+        }
+    }
+
+    if (size >= text.size())
+    {
+        return r.ec == std::errc() && r.ptr == buf + text.size() && std::string(buf, r.ptr) == text && untouched;
+    }
+
+    return r.ec == std::errc::value_too_large && r.ptr == last && untouched;
+}
+
+// Every buffer size from empty to max_size, so the sizes around the text length and around any
+// internal threshold are all covered
+template <typename T>
+void sweep(const T value, const chars_format fmt)
+{
+    static char big[array_size];
+    const boost::charconv::to_chars_result ref {boost::charconv::to_chars(big, big + array_size, value, fmt)};
+    BOOST_TEST(ref.ec == std::errc());
+    const std::string text(big, ref.ptr);
+
+    for (std::size_t size {0}; size <= max_size; ++size)
+    {
+        const bool ok {check_size(size, value, fmt, text)};
+        BOOST_TEST(ok);
+        if (!ok)
+        {
+            std::fprintf(stderr, "  text \"%s\" buffer %u\n", text.c_str(), static_cast<unsigned>(size));
+        }
+    }
+}
+
+template <typename T>
+void sweep_shortest_formats(const T value)
+{
+    sweep(value, chars_format::general);
+    sweep(value, chars_format::scientific);
+    sweep(value, chars_format::hex);
+}
+
+// Checks one exact fit buffer against a literal
+template <typename T>
+void exact_fit(const T value, const chars_format fmt, const char* expected)
+{
+    char buf[array_size];
+    std::memset(buf, '#', sizeof(buf));
+    const std::size_t len {std::strlen(expected)};
+
+    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, buf + len, value, fmt)};
+    BOOST_TEST(r.ec == std::errc());
+    BOOST_TEST(r.ptr == buf + len);
+    BOOST_TEST_EQ(std::string(buf, r.ptr), std::string(expected));
+}
+
+template <typename T>
+void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
+{
+    exact_fit(one, chars_format::general, "1");
+    exact_fit(one, chars_format::scientific, "1e+00");
+    exact_fit(one_and_a_half, chars_format::general, "1.5");
+    exact_fit(one_and_a_half, chars_format::scientific, "1.5e+00");
+    exact_fit(zero, chars_format::general, "0");
+    exact_fit(zero, chars_format::scientific, "0e+00");
+    exact_fit(static_cast<T>(-one), chars_format::general, "-1");
+
+    sweep_shortest_formats(zero);
+    sweep_shortest_formats(static_cast<T>(-zero));
+    sweep_shortest_formats(one);
+    sweep_shortest_formats(static_cast<T>(-one));
+    sweep_shortest_formats(one_and_a_half);
+    sweep_shortest_formats(tenth);
+    sweep_shortest_formats(static_cast<T>(-tenth));
+
+    sweep(zero, chars_format::fixed);
+    sweep(static_cast<T>(-zero), chars_format::fixed);
+    sweep(one, chars_format::fixed);
+    sweep(static_cast<T>(-one), chars_format::fixed);
+    sweep(one_and_a_half, chars_format::fixed);
+    sweep(tenth, chars_format::fixed);
+    sweep(static_cast<T>(-tenth), chars_format::fixed);
+}
+
+int main()
+{
+    // The review cases: the buffer is larger than the text but smaller than the worst case
+    exact_fit(1.0, chars_format::general, "1");
+    exact_fit(1.0F, chars_format::general, "1");
+    exact_fit(1.5, chars_format::fixed, "1.5");
+    exact_fit(1.0, chars_format::scientific, "1e+00");
+    exact_fit(1.0, chars_format::hex, "1p+0");
+    exact_fit(1.0, chars_format::fixed, "1");
+    exact_fit(1.5F, chars_format::hex, "1.8p+0");
+    exact_fit(1.0F, chars_format::hex, "1p+0");
+    exact_fit(0.0, chars_format::hex, "0p+0");
+    exact_fit(-1.0, chars_format::hex, "-1p+0");
+    exact_fit(0.0, chars_format::fixed, "0");
+
+    {
+        char buf[16];
+        const auto r = boost::charconv::to_chars(buf, buf + sizeof(buf), 1.0);
+        BOOST_TEST(r.ec == std::errc());
+        BOOST_TEST_EQ(std::string(buf, r.ptr), std::string("1"));
+    }
+
+    test_type<double>(0.0, 1.0, 1.5, 0.1);
+    test_type<float>(0.0F, 1.0F, 1.5F, 0.1F);
+    test_type<long double>(0.0L, 1.0L, 1.5L, 0.1L);
+
+    #ifdef BOOST_CHARCONV_HAS_QUADMATH
+    test_type<__float128>(static_cast<__float128>(0), static_cast<__float128>(1), static_cast<__float128>(1.5),
+                          static_cast<__float128>(0.1));
+    #endif
+
+    #ifdef BOOST_CHARCONV_HAS_FLOAT16
+    test_type<std::float16_t>(static_cast<std::float16_t>(0), static_cast<std::float16_t>(1), static_cast<std::float16_t>(1.5),
+                              static_cast<std::float16_t>(0.1));
+    #endif
+
+    #ifdef BOOST_CHARCONV_HAS_BRAINFLOAT16
+    test_type<std::bfloat16_t>(static_cast<std::bfloat16_t>(0), static_cast<std::bfloat16_t>(1), static_cast<std::bfloat16_t>(1.5),
+                               static_cast<std::bfloat16_t>(0.1));
+    #endif
+
+    // Values with long shortest texts, long exponents and the extremes of the range
+    const double doubles[] = {0.1 + 0.2, -(0.1 + 0.2), 3.14, 1e22, 1e23, 1.5e-5, 1.2345678901234567e-7, 4.5308530756116623e+105,
+                              -4.5308530756116623e+105, 1e-300, 5e-324, 1.7976931348623157e+308, 123456789.0, 1e15, 1e16, 1.2345678901234567e+16,
+                              12345678901234567.0, 1.8446744073709552e+19, 2.5e+100, 8.5e-100, 0.001, 1e-5, 0.00012345678901234567};
+    for (const double value : doubles)
+    {
+        sweep_shortest_formats(value);
+    }
+
+    const double fixed_doubles[] = {0.1 + 0.2, -(0.1 + 0.2), 3.14, 1e22, 1.5e-5, 1.2345678901234567e-7, 123456789.0, 1e15, 1e16,
+                                    12345678901234567.0, 0.001, 0.00012345678901234567, -2.5e+15, 1.0000000000000002, 9007199254740993.0};
+    for (const double value : fixed_doubles)
+    {
+        sweep(value, chars_format::fixed);
+    }
+
+    const float floats[] = {0.1F, -2.7638008e+07F, -1.40534165e+17F, 1e-5F, 1.00000012F, 1e-45F, 3.4028235e+38F, 16777216.0F, 1e+10F,
+                            1e7F, 9999999.0F, 123456.789F, 1.17549435e-38F};
+    for (const float value : floats)
+    {
+        sweep_shortest_formats(value);
+    }
+
+    const float fixed_floats[] = {0.1F, -2.7638008e+07F, 1e-5F, 1.00000012F, 16777216.0F, 123456.789F, 1.2345678e-3F, 1e-45F, 3.4028235e+38F};
+    for (const float value : fixed_floats)
+    {
+        sweep(value, chars_format::fixed);
+    }
+
+    // Non-finite values in the formats that print them as words
+    const double non_finite[] = {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                                 std::numeric_limits<double>::quiet_NaN(), -std::numeric_limits<double>::quiet_NaN()};
+    for (const double value : non_finite)
+    {
+        sweep_shortest_formats(value);
+    }
+
+    return boost::report_errors();
+}
