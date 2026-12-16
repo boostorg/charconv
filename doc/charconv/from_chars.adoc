@@ -109,7 +109,8 @@ By implementing the resolution to the LWG issue that matches the established str
 
 * With `chars_format::hex` the significand is read in base 16 and the optional exponent after `p` is a power of 2 written in decimal (e.g. `1.8p+1` is 3).
 The result is correctly rounded (round to nearest, ties to even) for every type, including when more hex digits are present than the type can hold, and subnormal results are exact.
-A value that rounds to zero or past the largest finite value gives `std::errc::result_out_of_range` like the decimal formats.
+A value that rounds to zero or past the largest finite value gives `std::errc::result_out_of_range`; for `float`, `double`, `long double` and `__float128` the `value` is set as described above, the same as the decimal formats.
+For `std::float16_t` and `std::bfloat16_t` hex text that rounds to zero or overflows also gives `std::errc::result_out_of_range`, and `value` is left unmodified by both `from_chars` and `from_chars_erange`.
 A leading `0x` is not part of the notation: `0x1p3` reads the `0` and stops at the `x`.
 
 * These functions have been tested to support all built-in floating-point types and those from C++23's `<stdfloat>`
