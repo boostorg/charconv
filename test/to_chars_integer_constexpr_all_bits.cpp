@@ -29,13 +29,16 @@ constexpr bool round_trips(const T value, const int base)
     return fr.ec == std::errc() && fr.ptr == r.ptr && back == value;
 }
 
-// The same for every base
+// The same for the power of two bases, base 10, and bases that use the generic digit loop.
+// A short list keeps each static_assert below the constexpr step limits of the compilers.
 template <typename T>
 constexpr bool round_trips_all_bases(const T value)
 {
-    for (int base {2}; base <= 36; ++base)
+    const int bases[] = {2, 3, 4, 8, 10, 16, 32, 36};
+
+    for (int i {0}; i < 8; ++i)
     {
-        if (!round_trips(value, base))
+        if (!round_trips(value, bases[i]))
         {
             return false;
         }
@@ -148,14 +151,23 @@ constexpr bool int128_cases()
            top_bit_text(utop, false, 128) &&
            all_ones_text(smax, false, 127) &&
            top_bit_text(smin, true, 128) &&
-           round_trips_all_bases(umax) &&
-           round_trips_all_bases(utop) &&
-           round_trips_all_bases(smax) &&
-           round_trips_all_bases(smin) &&
-           round_trips_all_bases(static_cast<boost::int128_type>(-1));
+           round_trips(umax, 2) &&
+           round_trips(smin, 2) &&
+           round_trips(static_cast<boost::int128_type>(-1), 2);
+}
+
+// Other bases in a second constant expression of their own
+constexpr bool int128_other_bases()
+{
+    const boost::uint128_type umax {~static_cast<boost::uint128_type>(0)};
+    const boost::int128_type smax {static_cast<boost::int128_type>(umax >> 1)};
+    const boost::int128_type smin {static_cast<boost::int128_type>(-smax - 1)};
+
+    return round_trips_all_bases(umax) && round_trips_all_bases(smin);
 }
 
 static_assert(int128_cases(), "128 bit");
+static_assert(int128_other_bases(), "128 bit other bases");
 
 #endif // BOOST_CHARCONV_HAS_INT128
 
