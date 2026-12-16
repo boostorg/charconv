@@ -197,6 +197,9 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
     const auto char_validation_func = (fmt != boost::charconv::chars_format::hex) ? is_integer_char : is_hex_char;
     const int base = (fmt != boost::charconv::chars_format::hex) ? 10 : 16;
 
+    // For hex the exponent is a power of 2, and every hexit shifts the value by 4 bits
+    const Integer digit_exponent = (fmt != boost::charconv::chars_format::hex) ? 1 : 4;
+
     while (next != last && char_validation_func(*next) && i < significand_buffer_size)
     {
         all_zeros = false;
@@ -293,11 +296,11 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
         }
         if (dot_position != 0 || fractional)
         {
-            exponent = static_cast<Integer>(dot_position) - static_cast<Integer>(i) + extra_zeros + leading_zero_powers;
+            exponent = (static_cast<Integer>(dot_position) - static_cast<Integer>(i) + extra_zeros + leading_zero_powers) * digit_exponent;
         }
         else
         {
-            exponent = extra_zeros + leading_zero_powers;
+            exponent = (extra_zeros + leading_zero_powers) * digit_exponent;
         }
         std::size_t offset = i;
         
@@ -416,13 +419,17 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
     // If the exponent was e+00 or e-00
     if (i == 0 || (i == 1 && exponent_buffer[0] == '-'))
     {
-        if (fractional)
+        if (significand == 0U)
         {
-            exponent = static_cast<Integer>(dot_position - significand_digits);
+            exponent = 0;
+        }
+        else if (fractional)
+        {
+            exponent = (static_cast<Integer>(dot_position) - static_cast<Integer>(significand_digits) + leading_zero_powers) * digit_exponent;
         }
         else
         {
-            exponent = extra_zeros;
+            exponent = extra_zeros * digit_exponent;
         }
 
         return {next, std::errc()};
@@ -430,7 +437,7 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
 
     const auto r = from_chars(exponent_buffer, exponent_buffer + i, exponent);
 
-    exponent += leading_zero_powers;
+    exponent += leading_zero_powers * digit_exponent;
 
     switch (r.ec)
     {
@@ -443,19 +450,11 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
             {
                 // Need to take the offset from 1.xxx because compute_floatXXX assumes the significand is an integer
                 // so the exponent is off by the number of digits in the significand - 1
-                if (fmt == chars_format::hex)
-                {
-                    // In hex the number of digits parsed is possibly less than the number of digits in base10
-                    exponent -= num_digits(significand) - static_cast<Integer>(dot_position);
-                }
-                else
-                {
-                    exponent -= static_cast<Integer>(significand_digits - dot_position);
-                }
+                exponent -= static_cast<Integer>(significand_digits - dot_position) * digit_exponent;
             }
             else
             {
-                exponent += extra_zeros;
+                exponent += extra_zeros * digit_exponent;
             }
 
             return {next, std::errc()};
