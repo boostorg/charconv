@@ -1034,7 +1034,7 @@ inline to_chars_result format_shortest(char* first, char* last, Real value, char
 // Formats into a local buffer of Size bytes and copies the text if it fits. This is a separate function
 // so that only the calls that need the local buffer pay for its stack frame (about 5 KB for fixed format
 // of the 128 bit types).
-template <std::ptrdiff_t Size, typename Real, typename Is_16_bit>
+template <std::size_t Size, typename Real, typename Is_16_bit>
 BOOST_NOINLINE to_chars_result to_chars_shortest_local(char* first, char* last, Real value, chars_format fmt, Is_16_bit) noexcept
 {
     char temp[Size];

@@ -8,12 +8,18 @@
 
 #include <boost/charconv.hpp>
 #include <boost/core/lightweight_test.hpp>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <limits>
 #include <string>
 #include <type_traits>
+
+#ifdef BOOST_CHARCONV_HAS_QUADMATH
+#include <quadmath.h>
+#endif
 #include <system_error>
 
 using boost::charconv::chars_format;
@@ -105,9 +111,18 @@ void test_literals(const T zero, const T one, const T one_and_a_half)
     exact_fit(static_cast<T>(-one), chars_format::general, "-1");
 }
 
-// The text of a NaN must be one of the known spellings; the sweep then checks every buffer size
+// The sign bit of a value
 template <typename T>
-void test_non_finite(const T value)
+bool sign_of(const T value)
+{
+    return std::signbit(value);
+}
+
+// The text of a non-finite value must be one of the known spellings and start with '-' exactly when
+// the sign bit is set. When required is not null the text must be exactly that. The sweep then checks
+// every buffer size.
+template <typename T>
+void test_non_finite(const T value, const bool negative, const char* required)
 {
     static char big[array_size];
     const chars_format formats[] = {chars_format::general, chars_format::scientific, chars_format::hex};
@@ -118,8 +133,12 @@ void test_non_finite(const T value)
         const std::string text(big, ref.ptr);
         const bool known {text == "nan" || text == "nan(ind)" || text == "-nan(ind)" || text == "nan(snan)" || text == "-nan(snan)" ||
                           text == "inf" || text == "-inf"};
+        const bool sign_matches {!text.empty() && (text[0] == '-') == negative};
+        const bool exact {required == nullptr || text == required};
         BOOST_TEST(known);
-        if (!known)
+        BOOST_TEST(sign_matches);
+        BOOST_TEST(exact);
+        if (!known || !sign_matches || !exact)
         {
             std::fprintf(stderr, "  unexpected text \"%s\"\n", text.c_str());
         }
@@ -128,11 +147,21 @@ void test_non_finite(const T value)
     }
 }
 
+// The text of a signaling NaN that is kept exactly when passed by value: binary128 only,
+// since an x87 load can quiet a signaling NaN of the other formats
+template <typename T>
+const char* signaling_text(const bool negative)
+{
+    return std::numeric_limits<T>::digits == 113 ? (negative ? "-nan(snan)" : "nan(snan)") : nullptr;
+}
+
 template <typename T>
 void test_quiet_nan(std::true_type)
 {
-    test_non_finite(std::numeric_limits<T>::quiet_NaN());
-    test_non_finite(static_cast<T>(-std::numeric_limits<T>::quiet_NaN()));
+    const T value {std::numeric_limits<T>::quiet_NaN()};
+    test_non_finite(value, sign_of(value), nullptr);
+    const T negated {static_cast<T>(-value)};
+    test_non_finite(negated, sign_of(negated), nullptr);
 }
 
 template <typename T>
@@ -141,8 +170,10 @@ void test_quiet_nan(std::false_type) {}
 template <typename T>
 void test_signaling_nan(std::true_type)
 {
-    test_non_finite(std::numeric_limits<T>::signaling_NaN());
-    test_non_finite(static_cast<T>(-std::numeric_limits<T>::signaling_NaN()));
+    const T value {std::numeric_limits<T>::signaling_NaN()};
+    test_non_finite(value, sign_of(value), signaling_text<T>(sign_of(value)));
+    const T negated {static_cast<T>(-value)};
+    test_non_finite(negated, sign_of(negated), signaling_text<T>(sign_of(negated)));
 }
 
 template <typename T>
@@ -151,8 +182,10 @@ void test_signaling_nan(std::false_type) {}
 template <typename T>
 void test_infinity(std::true_type)
 {
-    test_non_finite(std::numeric_limits<T>::infinity());
-    test_non_finite(static_cast<T>(-std::numeric_limits<T>::infinity()));
+    const T value {std::numeric_limits<T>::infinity()};
+    test_non_finite(value, sign_of(value), nullptr);
+    const T negated {static_cast<T>(-value)};
+    test_non_finite(negated, sign_of(negated), nullptr);
 }
 
 template <typename T>
@@ -167,6 +200,56 @@ void test_non_finite_values()
     test_quiet_nan<T>(std::integral_constant<bool, std::numeric_limits<T>::has_quiet_NaN>());
     test_signaling_nan<T>(std::integral_constant<bool, std::numeric_limits<T>::has_signaling_NaN>());
 }
+
+#ifdef BOOST_CHARCONV_HAS_QUADMATH
+
+// Builds a __float128 from its high and low 64 bit words
+__float128 make_float128(const std::uint64_t high, const std::uint64_t low)
+{
+    static_assert(sizeof(__float128) == 2 * sizeof(std::uint64_t), "__float128 must be 128 bits");
+
+    std::uint64_t words[2];
+    #if BOOST_CHARCONV_ENDIAN_LITTLE_BYTE
+    words[0] = low;
+    words[1] = high;
+    #else
+    words[0] = high;
+    words[1] = low;
+    #endif
+
+    __float128 value;
+    std::memcpy(&value, words, sizeof(value));
+    return value;
+}
+
+template <>
+bool sign_of<__float128>(const __float128 value)
+{
+    return signbitq(value) != 0;
+}
+
+// Not through numeric_limits, which is not specialized for __float128 before GCC 14
+template <>
+void test_non_finite_values<__float128>()
+{
+    const __float128 infinity {HUGE_VALQ};
+    test_non_finite(infinity, false, nullptr);
+    test_non_finite(static_cast<__float128>(-infinity), true, nullptr);
+
+    const __float128 quiet_nan {nanq("")};
+    test_non_finite(quiet_nan, false, nullptr);
+    test_non_finite(static_cast<__float128>(-quiet_nan), true, nullptr);
+
+    // Quiet bit clear and another mantissa bit set
+    const __float128 signaling_nan {make_float128(UINT64_C(0x7FFF400000000000), 0)};
+    const __float128 negative_signaling_nan {make_float128(UINT64_C(0xFFFF400000000000), 0)};
+    BOOST_TEST(sign_of(signaling_nan) == false);
+    BOOST_TEST(sign_of(negative_signaling_nan) == true);
+    test_non_finite(signaling_nan, false, "nan(snan)");
+    test_non_finite(negative_signaling_nan, true, "-nan(snan)");
+}
+
+#endif
 
 template <typename T>
 void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
