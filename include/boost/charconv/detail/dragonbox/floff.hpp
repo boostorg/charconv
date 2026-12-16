@@ -3017,7 +3017,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                     prod = static_cast<std::uint32_t>(prod) * UINT64_C(100);
                                 }
                             }
-                            digits_in_the_first_part -= remaining_digits;
+                            digits_in_the_first_part -= static_cast<int>(remaining_digits);
                             current_digits = static_cast<std::uint32_t>(prod >> 32);
 
                             if (remaining_digits > 2) 
@@ -3126,7 +3126,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                 prod = static_cast<std::uint32_t>(prod) * UINT64_C(100);
                             }
                         }
-                        digits_in_the_second_part -= remaining_digits;
+                        digits_in_the_second_part -= static_cast<int>(remaining_digits);
                         current_digits = static_cast<std::uint32_t>(prod >> 32);
 
                         if (remaining_digits > 2)
@@ -3711,7 +3711,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                             segment_loop252_final18_first_part_rounding:
                                 if (check_rounding_condition_inside_subsegment(
                                         current_digits, static_cast<std::uint32_t>(prod),
-                                        9 - remaining_digits, compute_has_further_digits<1, 9, ExtendedCache>, remaining_subsegment_pairs, significand, exp2_base, k))
+                                        9 - static_cast<int>(remaining_digits), compute_has_further_digits<1, 9, ExtendedCache>, remaining_subsegment_pairs, significand, exp2_base, k))
                                 {
                                     goto round_up_two_digits;
                                 }
@@ -3782,7 +3782,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                         {
                         segment_loop252_final18_second_part_rounding:
                             if (check_rounding_condition_inside_subsegment(
-                                    current_digits, static_cast<std::uint32_t>(prod), 9 - remaining_digits,
+                                    current_digits, static_cast<std::uint32_t>(prod), 9 - static_cast<int>(remaining_digits),
                                     compute_has_further_digits<1, 0, ExtendedCache>, remaining_subsegment_pairs, significand, exp2_base, k))
                             {
                                 goto round_up_two_digits;

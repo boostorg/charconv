@@ -96,6 +96,40 @@ int main()
         BOOST_TEST(text_is(buffer, r.ptr - buffer, "0.5", static_cast<std::size_t>(int_max - 1), ""));
     }
 
+    // Hex with precision INT_MAX and a buffer of exactly INT_MAX bytes: the text needs INT_MAX + 5
+    // characters, so the call must fail and must not write past last. The bytes after last are
+    // filled with '#' and have to stay that way.
+    {
+        constexpr std::size_t guard_length {4096U};
+        const std::size_t length {static_cast<std::size_t>(int_max)};
+        char* const last {buffer + length};
+
+        for (int i {0}; i < 2; ++i)
+        {
+            // Precision INT_MAX, then INT_MAX - 3 which needs INT_MAX + 1 characters
+            const int precision {i == 0 ? int_max : int_max - 3};
+            std::memset(last, '#', guard_length);
+
+            const boost::charconv::to_chars_result r = boost::charconv::to_chars(buffer, last, 1.5, chars_format::hex, precision);
+            BOOST_TEST(r.ec == std::errc::value_too_large);
+            BOOST_TEST(r.ptr == last);
+
+            bool guard_intact {true};
+            for (std::size_t j {0}; j < guard_length; ++j)
+            {
+                guard_intact = guard_intact && last[j] == '#';
+            }
+            BOOST_TEST(guard_intact);
+        }
+    }
+
+    // Hex, precision INT_MAX, a buffer of INT_MAX + 5 bytes: "1.8", INT_MAX - 1 zeros, "p+0"
+    {
+        const boost::charconv::to_chars_result r = boost::charconv::to_chars(buffer, buffer + static_cast<std::size_t>(int_max) + 5U, 1.5, chars_format::hex, int_max);
+        BOOST_TEST(r.ec == std::errc());
+        BOOST_TEST(text_is(buffer, r.ptr - buffer, "1.8", static_cast<std::size_t>(int_max - 1), "p+0"));
+    }
+
     std::free(buffer);
 
     return boost::report_errors();

@@ -75,6 +75,18 @@ static void test_fixed()
     expect_value_too_large_near_int_max(std::numeric_limits<T>::denorm_min(), chars_format::fixed);
 }
 
+// Hex checks buffer_size < precision first, so with a small buffer the length sum is never reached.
+// The case that overflows it (a buffer of INT_MAX bytes) is in to_chars_float_huge_precision.cpp.
+template <typename T>
+static void test_hex()
+{
+    for (int i {0}; i < 8; ++i)
+    {
+        expect_value_too_large(static_cast<T>(1.5), chars_format::hex, int_max - i);
+        expect_value_too_large(static_cast<T>(-1.5), chars_format::hex, int_max - i);
+    }
+}
+
 // The general format drops trailing zeros, so a huge precision is the same as the shortest exact text
 template <typename T>
 static void test_general()
@@ -147,10 +159,12 @@ int main()
     test_scientific<double>();
     test_fixed<double>();
     test_general<double>();
+    test_hex<double>();
 
     test_scientific<float>();
     test_fixed<float>();
     test_general<float>();
+    test_hex<float>();
 
     test_large_precision_that_fits();
 
