@@ -166,13 +166,13 @@ void simple_hex_scientific_test()
     T v1;
     auto r1 = boost::charconv::from_chars(buffer1, buffer1 + std::strlen(buffer1), v1, boost::charconv::chars_format::hex);
     BOOST_TEST(r1.ec == std::errc());
-    BOOST_TEST_EQ(v1, static_cast<T>(80427e-14L));
+    BOOST_TEST_EQ(v1, std::ldexp(static_cast<T>(80427), -26));
 
     const char* buffer2 = "1.234p-10";
     T v2;
     auto r2 = boost::charconv::from_chars(buffer2, buffer2 + std::strlen(buffer2), v2, boost::charconv::chars_format::hex);
     BOOST_TEST(r2.ec == std::errc());
-    BOOST_TEST_EQ(v2, static_cast<T>(4660e-13L));
+    BOOST_TEST_EQ(v2, std::ldexp(static_cast<T>(4660), -22));
 }
 
 template <typename T>
