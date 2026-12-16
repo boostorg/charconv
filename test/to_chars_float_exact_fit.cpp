@@ -13,6 +13,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <system_error>
 
 using boost::charconv::chars_format;
@@ -104,6 +105,60 @@ void test_literals(const T zero, const T one, const T one_and_a_half)
     exact_fit(static_cast<T>(-one), chars_format::general, "-1");
 }
 
+// The text of a NaN must be one of the known spellings; the sweep then checks every buffer size
+template <typename T>
+void test_non_finite(const T value)
+{
+    static char big[array_size];
+    const chars_format formats[] = {chars_format::general, chars_format::scientific, chars_format::hex};
+    for (const chars_format fmt : formats)
+    {
+        const boost::charconv::to_chars_result ref {boost::charconv::to_chars(big, big + array_size, value, fmt)};
+        BOOST_TEST(ref.ec == std::errc());
+        const std::string text(big, ref.ptr);
+        const bool known {text == "nan" || text == "nan(ind)" || text == "-nan(ind)" || text == "nan(snan)" || text == "-nan(snan)" ||
+                          text == "inf" || text == "-inf"};
+        BOOST_TEST(known);
+        if (!known)
+        {
+            std::fprintf(stderr, "  unexpected text \"%s\"\n", text.c_str());
+        }
+
+        sweep(value, fmt);
+    }
+}
+
+template <typename T>
+void test_quiet_nan(std::true_type)
+{
+    test_non_finite(std::numeric_limits<T>::quiet_NaN());
+    test_non_finite(static_cast<T>(-std::numeric_limits<T>::quiet_NaN()));
+}
+
+template <typename T>
+void test_quiet_nan(std::false_type) {}
+
+template <typename T>
+void test_signaling_nan(std::true_type)
+{
+    test_non_finite(std::numeric_limits<T>::signaling_NaN());
+    test_non_finite(static_cast<T>(-std::numeric_limits<T>::signaling_NaN()));
+}
+
+template <typename T>
+void test_signaling_nan(std::false_type) {}
+
+// Quiet and signaling NaN and infinity with both signs, for the types that have them
+template <typename T>
+void test_non_finite_values()
+{
+    test_non_finite(std::numeric_limits<T>::infinity());
+    test_non_finite(static_cast<T>(-std::numeric_limits<T>::infinity()));
+
+    test_quiet_nan<T>(std::integral_constant<bool, std::numeric_limits<T>::has_quiet_NaN>());
+    test_signaling_nan<T>(std::integral_constant<bool, std::numeric_limits<T>::has_signaling_NaN>());
+}
+
 template <typename T>
 void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
 {
@@ -114,6 +169,8 @@ void test_type(const T zero, const T one, const T one_and_a_half, const T tenth)
     sweep_shortest_formats(one_and_a_half);
     sweep_shortest_formats(tenth);
     sweep_shortest_formats(static_cast<T>(-tenth));
+
+    test_non_finite_values<T>();
 
     sweep(zero, chars_format::fixed);
     sweep(static_cast<T>(-zero), chars_format::fixed);
@@ -151,7 +208,9 @@ int main()
 
     test_type<double>(0.0, 1.0, 1.5, 0.1);
     test_type<float>(0.0F, 1.0F, 1.5F, 0.1F);
+    #ifndef BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
     test_type<long double>(0.0L, 1.0L, 1.5L, 0.1L);
+    #endif
 
     #ifdef BOOST_CHARCONV_HAS_QUADMATH
     test_type<__float128>(static_cast<__float128>(0), static_cast<__float128>(1), static_cast<__float128>(1.5),

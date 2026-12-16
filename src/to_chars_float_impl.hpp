@@ -62,36 +62,20 @@ inline to_chars_result to_chars_nonfinite(char* first, char* last, Real value, i
 
     if (classification == FP_NAN)
     {
-        bool is_negative = false;
+        const bool is_negative = std::signbit(value);
         const bool is_signaling = issignaling(value);
 
-        if (std::signbit(value))
+        // "-nan(snan)", "nan(snan)", "-nan(ind)" or "nan"
+        const char* text = is_signaling ? (is_negative ? "-nan(snan)" : "nan(snan)") : (is_negative ? "-nan(ind)" : "nan");
+        const std::ptrdiff_t length = static_cast<std::ptrdiff_t>(std::strlen(text));
+
+        if (buffer_size < length)
         {
-            is_negative = true;
-            *first++ = '-';
+            return { last, std::errc::value_too_large };
         }
 
-        if (is_signaling && buffer_size >= (9 + static_cast<int>(is_negative)))
-        {
-            std::memcpy(first, "nan(snan)", 9);
-            offset = 9 + static_cast<int>(is_negative);
-        }
-        else if (is_negative && buffer_size >= 9)
-        {
-            std::memcpy(first, "nan(ind)", 8);
-            offset = 8;
-        }
-        else if (!is_negative && !is_signaling && buffer_size >= 3)
-        {
-            std::memcpy(first, "nan", 3);
-            offset = 3;
-        }
-        else
-        {
-            // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
-        }
-
+        std::memcpy(first, text, static_cast<std::size_t>(length));
+        offset = length;
     }
     else if (classification == FP_INFINITE)
     {
@@ -109,7 +93,7 @@ inline to_chars_result to_chars_nonfinite(char* first, char* last, Real value, i
         else
         {
             // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
+            return { last, std::errc::value_too_large };
         }
     }
     else
@@ -144,32 +128,17 @@ inline to_chars_result to_chars_nonfinite<__float128>(char* first, char* last, _
     {
         const bool is_signaling = issignaling(value);
 
-        if (is_negative)
+        // "-nan(snan)", "nan(snan)", "-nan(ind)" or "nan"
+        const char* text = is_signaling ? (is_negative ? "-nan(snan)" : "nan(snan)") : (is_negative ? "-nan(ind)" : "nan");
+        const std::ptrdiff_t length = static_cast<std::ptrdiff_t>(std::strlen(text));
+
+        if (buffer_size < length)
         {
-            *first++ = '-';
+            return { last, std::errc::value_too_large };
         }
 
-        if (is_signaling && buffer_size >= (9 + static_cast<int>(is_negative)))
-        {
-            std::memcpy(first, "nan(snan)", 9);
-            offset = 9 + static_cast<int>(is_negative);
-        }
-        else if (is_negative && buffer_size >= 9)
-        {
-            std::memcpy(first, "nan(ind)", 8);
-            offset = 8;
-        }
-        else if (!is_negative && !is_signaling && buffer_size >= 3)
-        {
-            std::memcpy(first, "nan", 3);
-            offset = 3;
-        }
-        else
-        {
-            // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
-        }
-
+        std::memcpy(first, text, static_cast<std::size_t>(length));
+        offset = length;
     }
     else if (classification == FP_INFINITE)
     {
@@ -186,7 +155,7 @@ inline to_chars_result to_chars_nonfinite<__float128>(char* first, char* last, _
         else
         {
             // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
+            return { last, std::errc::value_too_large };
         }
     }
     else
