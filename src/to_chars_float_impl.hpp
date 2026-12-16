@@ -1016,7 +1016,8 @@ struct worst_case_size<__float128>
 
 #endif
 
-#if BOOST_CHARCONV_LDBL_BITS == 80 || BOOST_CHARCONV_LDBL_BITS == 128
+// When long double is the same type as __float128 the specialization above is the one that applies
+#if (BOOST_CHARCONV_LDBL_BITS == 80 || BOOST_CHARCONV_LDBL_BITS == 128) && !defined(BOOST_CHARCONV_LDBL_IS_FLOAT128)
 
 template <>
 struct worst_case_size<long double>
