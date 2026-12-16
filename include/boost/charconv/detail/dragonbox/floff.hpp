@@ -1482,8 +1482,9 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
     char* decimal_dot_pos = buffer; // decimal_dot_pos == buffer_starting_pos indicates that there should be no decimal dot.
     int decimal_exponent_normalized {};
 
-    // Number of digits to be printed.
-    int remaining_digits {};
+    // Number of digits to be printed. This is precision + 1 or precision + exponent + 1, which
+    // does not fit in an int for a precision near INT_MAX, so it is held in a wider type.
+    long long remaining_digits {};
 
     /////////////////////////////////////////////////////////////////////////////////////////////////
     /// Phase 1 - Print the first digit segment computed with the Dragonbox table.
@@ -1527,7 +1528,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
         // Figure out the correct value of remaining_digits.
         if (fmt == boost::charconv::chars_format::scientific)
         {
-            remaining_digits = precision + 1;
+            remaining_digits = static_cast<long long>(precision) + 1;
 
             // e+XX or e+XXX since we always print at least two characters e.g. e+02
             const int exponent_print_length =
@@ -1553,7 +1554,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
         {
             if (decimal_exponent_normalized >= 0)
             {
-                remaining_digits = precision + decimal_exponent_normalized + 1;
+                remaining_digits = static_cast<long long>(precision) + decimal_exponent_normalized + 1;
                 
                 // No trailing decimal dot.
                 auto minimum_required_buffer_size =
@@ -1620,7 +1621,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                 
                 // Always have decimal dot.
                 BOOST_CHARCONV_ASSERT(precision > 0);
-                auto minimum_required_buffer_size = static_cast<std::size_t>(precision + 2);
+                auto minimum_required_buffer_size = static_cast<std::size_t>(precision) + 2U;
                 if (buffer_size < minimum_required_buffer_size)
                 {
                     return {last, std::errc::value_too_large};
@@ -1821,7 +1822,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
 
                     if (check_rounding_condition_inside_subsegment(
                             current_digits, static_cast<std::uint32_t>(prod),
-                            remaining_digits_in_the_current_subsegment - remaining_digits,
+                            remaining_digits_in_the_current_subsegment - static_cast<int>(remaining_digits),
                             second_third_subsegments != 0 || has_more_segments)) 
                     {
                         goto round_up;
@@ -1985,7 +1986,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
 
                     if (check_rounding_condition_inside_subsegment(
                             current_digits, static_cast<std::uint32_t>(prod),
-                            remaining_digits_in_the_current_subsegment - remaining_digits,
+                            remaining_digits_in_the_current_subsegment - static_cast<int>(remaining_digits),
                             third_subsegment != 0 || has_more_segments)) 
                     {
                         goto round_up;
@@ -2399,7 +2400,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                                         cache_block_count);
 
                         std::uint64_t prod;
-                        digits_in_the_second_segment -= remaining_digits;
+                        digits_in_the_second_segment -= static_cast<int>(remaining_digits);
 
                         if ((remaining_digits & 1) != 0)
                         {
@@ -2569,7 +2570,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                     prod = static_cast<std::uint32_t>(prod) * UINT64_C(10);
                                 }
                                 current_digits = static_cast<std::uint32_t>(prod >> 32);
-                                remaining_digits_in_the_current_subsegment -= remaining_digits;
+                                remaining_digits_in_the_current_subsegment -= static_cast<int>(remaining_digits);
 
                                 if (remaining_digits == 1) 
                                 {
@@ -2615,7 +2616,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                     prod = static_cast<std::uint32_t>(prod) * UINT64_C(100);
                                 }
                                 current_digits = static_cast<std::uint32_t>(prod >> 32);
-                                remaining_digits_in_the_current_subsegment -= remaining_digits;
+                                remaining_digits_in_the_current_subsegment -= static_cast<int>(remaining_digits);
 
                                 if (remaining_digits == 2)
                                 {
@@ -2723,7 +2724,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                     prod = static_cast<std::uint32_t>(prod) * UINT64_C(10);
                                 }
                                 current_digits = static_cast<std::uint32_t>(prod >> 32);
-                                digits_in_the_second_subsegment -= remaining_digits;
+                                digits_in_the_second_subsegment -= static_cast<int>(remaining_digits);
 
                                 if (remaining_digits == 1)
                                 {
@@ -2769,7 +2770,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                                     prod = static_cast<std::uint32_t>(prod) * UINT64_C(100);
                                 }
                                 current_digits = static_cast<std::uint32_t>(prod >> 32);
-                                digits_in_the_second_subsegment -= remaining_digits;
+                                digits_in_the_second_subsegment -= static_cast<int>(remaining_digits);
 
                                 if (remaining_digits == 2)
                                 {
@@ -2883,7 +2884,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                         {
                         second_segment22_more_than_9_digits_third_subsegment_rounding:
                             if (check_rounding_condition_inside_subsegment(
-                                    current_digits, static_cast<std::uint32_t>(prod), 9 - remaining_digits,
+                                    current_digits, static_cast<std::uint32_t>(prod), 9 - static_cast<int>(remaining_digits),
                                     has_further_digits<1, 0, ExtendedCache>(significand, exp2_base, k, uconst1, uconst0)))
                             {
                                 goto round_up_two_digits;
@@ -3206,7 +3207,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                             remaining_digits -= 9;
 
                             std::uint64_t prod;
-                            int remaining_digits_in_the_current_subsegment = 9 - remaining_digits;
+                            int remaining_digits_in_the_current_subsegment = 9 - static_cast<int>(remaining_digits);
 
                             if ((remaining_digits & 1) != 0)
                             {
@@ -3274,7 +3275,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                     else
                     {
                         std::uint64_t prod;
-                        int remaining_digits_in_the_current_subsegment = 9 - remaining_digits;
+                        int remaining_digits_in_the_current_subsegment = 9 - static_cast<int>(remaining_digits);
                         if ((remaining_digits & 1) != 0) 
                         {
                             prod = ((first_part * UINT64_C(720575941)) >> 24) + 1;
@@ -3453,7 +3454,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
 
                     segment_loop22_more_than_16_digits_rounding:
                         if (check_rounding_condition_inside_subsegment(
-                                current_digits, static_cast<std::uint32_t>(prod), 6 - remaining_digits,
+                                current_digits, static_cast<std::uint32_t>(prod), 6 - static_cast<int>(remaining_digits),
                                 has_further_digits<1, 0, ExtendedCache>(significand, exp2_base, k, uconst1, uconst0)))
                         {
                             goto round_up_two_digits;
@@ -3532,7 +3533,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                     {
                     segment_loop22_more_than_8_digits_rounding:
                         if (check_rounding_condition_inside_subsegment(
-                                current_digits, static_cast<std::uint32_t>(prod), 8 - remaining_digits,
+                                current_digits, static_cast<std::uint32_t>(prod), 8 - static_cast<int>(remaining_digits),
                                 has_further_digits<1, 6, ExtendedCache>(significand, exp2_base, k, uconst1, uconst6)))
                         {
                             goto round_up_two_digits;
@@ -3607,7 +3608,7 @@ BOOST_CHARCONV_SAFEBUFFERS to_chars_result floff(const double x, int precision, 
                     {
                     segment_loop22_at_most_8_digits_rounding:
                         if (check_rounding_condition_inside_subsegment(
-                                current_digits, static_cast<std::uint32_t>(prod), 8 - remaining_digits,
+                                current_digits, static_cast<std::uint32_t>(prod), 8 - static_cast<int>(remaining_digits),
                                 has_further_digits<1, 14, ExtendedCache>(significand, exp2_base, k, uconst1, uconst14)))
                         {
                             goto round_up_two_digits;
