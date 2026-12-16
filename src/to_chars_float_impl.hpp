@@ -1031,6 +1031,16 @@ inline to_chars_result format_shortest(char* first, char* last, Real value, char
 
 #endif
 
+// Formats into a local buffer of Size bytes and copies the text if it fits. This is a separate function
+// so that only the calls that need the local buffer pay for its stack frame (about 5 KB for fixed format
+// of the 128 bit types).
+template <std::ptrdiff_t Size, typename Real, typename Is_16_bit>
+BOOST_NOINLINE to_chars_result to_chars_shortest_local(char* first, char* last, Real value, chars_format fmt, Is_16_bit) noexcept
+{
+    char temp[Size];
+    return copy_from_local_buffer(first, last, temp, format_shortest(temp, temp + sizeof(temp), value, fmt, Is_16_bit()));
+}
+
 // to_chars without a precision. A buffer that holds the worst case is written directly. A smaller
 // buffer gets the text formatted once into a local buffer of the worst case size, which is copied
 // if it fits and rejected with value_too_large if it does not.
@@ -1045,14 +1055,12 @@ to_chars_result to_chars_shortest(char* first, char* last, Real value, chars_for
     {
         if (buffer_size < worst_case_size<Real>::fixed)
         {
-            char temp[worst_case_size<Real>::fixed];
-            return copy_from_local_buffer(first, last, temp, format_shortest(temp, temp + sizeof(temp), value, fmt, is_16_bit()));
+            return to_chars_shortest_local<worst_case_size<Real>::fixed>(first, last, value, fmt, is_16_bit());
         }
     }
     else if (buffer_size < worst_case_size<Real>::shortest)
     {
-        char temp[worst_case_size<Real>::shortest];
-        return copy_from_local_buffer(first, last, temp, format_shortest(temp, temp + sizeof(temp), value, fmt, is_16_bit()));
+        return to_chars_shortest_local<worst_case_size<Real>::shortest>(first, last, value, fmt, is_16_bit());
     }
 
     return format_shortest(first, last, value, fmt, is_16_bit());
