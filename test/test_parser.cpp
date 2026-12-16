@@ -193,7 +193,7 @@ void test_hex_scientific()
     auto r2 = boost::charconv::detail::parser(val2, val2 + std::strlen(val2), sign, significand, exponent, boost::charconv::chars_format::hex);
     BOOST_TEST(r2.ec == std::errc());
     BOOST_TEST_EQ(sign, true);
-    BOOST_TEST_EQ(exponent, -14);
+    BOOST_TEST_EQ(exponent, -26);
     BOOST_TEST_EQ(significand, UINT64_C(80427));
 
     auto r3 = boost::charconv::detail::parser(val2, val2 + std::strlen(val2), sign, significand, exponent, boost::charconv::chars_format::scientific);
@@ -203,7 +203,7 @@ void test_hex_scientific()
     auto r4 = boost::charconv::detail::parser(val4, val4 + std::strlen(val4), sign, significand, exponent, boost::charconv::chars_format::hex);
     BOOST_TEST(r4.ec == std::errc());
     BOOST_TEST_EQ(sign, true);
-    BOOST_TEST_EQ(exponent, -14);
+    BOOST_TEST_EQ(exponent, -26);
     BOOST_TEST_EQ(significand, UINT64_C(80427));
 }
 

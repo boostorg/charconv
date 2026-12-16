@@ -115,6 +115,23 @@ boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char
         value = sign ? -0.0Q : 0.0Q;
         return r;
     }
+    else if (fmt == boost::charconv::chars_format::hex)
+    {
+        // binary128: 113 significand digits, exponent range [-16381, 16384]
+        const auto ec = boost::charconv::detail::round_hex_significand<113, -16381, 16384>(significand, exponent);
+        if (ec == std::errc::value_too_large)
+        {
+            value = sign ? -static_cast<__float128>(HUGE_VAL) : static_cast<__float128>(HUGE_VAL);
+            r.ec = std::errc::result_out_of_range;
+        }
+        else
+        {
+            value = ldexpq(boost::charconv::detail::to_float128(significand), static_cast<int>(exponent));
+            value = sign ? -value : value;
+            r.ec = ec;
+        }
+        return r;
+    }
 
     std::errc success {};
     auto return_val = boost::charconv::detail::compute_float128(exponent, significand, sign, success);
@@ -275,6 +292,24 @@ boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char
     else if (significand == 0)
     {
         value = sign ? -0.0L : 0.0L;
+        return r;
+    }
+    else if (fmt == boost::charconv::chars_format::hex)
+    {
+        const auto ec = boost::charconv::detail::round_hex_significand<std::numeric_limits<long double>::digits,
+                                                                       std::numeric_limits<long double>::min_exponent,
+                                                                       std::numeric_limits<long double>::max_exponent>(significand, exponent);
+        if (ec == std::errc::value_too_large)
+        {
+            value = sign ? -std::numeric_limits<long double>::infinity() : std::numeric_limits<long double>::infinity();
+            r.ec = std::errc::result_out_of_range;
+        }
+        else
+        {
+            value = std::ldexp(static_cast<long double>(significand), static_cast<int>(exponent));
+            value = sign ? -value : value;
+            r.ec = ec;
+        }
         return r;
     }
 
