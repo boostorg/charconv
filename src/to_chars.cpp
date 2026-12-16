@@ -265,11 +265,25 @@ namespace boost { namespace charconv { namespace detail { namespace to_chars_det
         }
     }
 
+    // Number of bytes the exponent suffix needs: "e+dd", "e-dd" or the three digit forms,
+    // and nothing for a zero exponent unless the format is scientific ("e+00")
+    static std::ptrdiff_t exponent_suffix_length(int exponent, chars_format fmt) noexcept
+    {
+        if (exponent == 0)
+        {
+            return fmt == chars_format::scientific ? 4 : 0;
+        }
+
+        const int abs_exponent = exponent < 0 ? -exponent : exponent;
+        return abs_exponent >= 100 ? 5 : 4;
+    }
+
     template <>
     to_chars_result dragon_box_print_chars<float, dragonbox_float_traits<float>>(std::uint32_t s32, int exponent, char* first, char* last, chars_format fmt) noexcept
     {
         auto buffer = first;
 
+        // This bound covers the digits, which are written in full before the exponent is known
         const std::ptrdiff_t total_length = total_buffer_length(9, exponent, false);
         if (total_length > (last - first))
         {
@@ -278,6 +292,12 @@ namespace boost { namespace charconv { namespace detail { namespace to_chars_det
 
         // Print significand.
         print_9_digits(s32, exponent, buffer);
+
+        // Now the exponent is final, so check that its text fits before writing it
+        if (exponent_suffix_length(exponent, fmt) > (last - buffer))
+        {
+            return {last, std::errc::value_too_large};
+        }
 
         // Print exponent and return
         if (exponent < 0)
@@ -331,7 +351,8 @@ namespace boost { namespace charconv { namespace detail { namespace to_chars_det
             no_second_block = true;
         }
 
-        const std::ptrdiff_t total_length = total_buffer_length(no_second_block ? 9 : 17, exponent, false);;
+        // This bound covers the digits, which are written in full before the exponent is known
+        const std::ptrdiff_t total_length = total_buffer_length(no_second_block ? 9 : 17, exponent, false);
         if (total_length > (last - first))
         {
             return {last, std::errc::value_too_large};
@@ -500,6 +521,13 @@ namespace boost { namespace charconv { namespace detail { namespace to_chars_det
                 }
             }
         }
+
+        // Now the exponent is final, so check that its text fits before writing it
+        if (exponent_suffix_length(exponent, fmt) > (last - buffer))
+        {
+            return {last, std::errc::value_too_large};
+        }
+
         if (exponent < 0)
         {
             std::memcpy(buffer, "e-", 2);

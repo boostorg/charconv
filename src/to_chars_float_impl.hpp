@@ -759,12 +759,22 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
             // The dragonbox impl will return the correct type of NaN
             return boost::charconv::detail::dragonbox_to_chars(value, first, last, chars_format::general);
         case FP_ZERO:
-            if (std::signbit(value))
+        {
+            const bool is_negative = std::signbit(value);
+
+            // "0p+0" with an optional sign
+            if (last - first < 4 + static_cast<std::ptrdiff_t>(is_negative))
+            {
+                return {last, std::errc::value_too_large};
+            }
+
+            if (is_negative)
             {
                 *first++ = '-';
             }
             std::memcpy(first, "0p+0", 4); // NOLINT : No null terminator is purposeful
             return {first + 4, std::errc()};
+        }
         default:
             // Do nothing
             (void)precision;
