@@ -151,7 +151,8 @@ static void test_float()
     }
 }
 
-// Covers 64 bit (aliases double), 80 bit and 128 bit long double
+// Checks the sign handling of long double (64 bit aliases double, 80 bit and 128 bit): the text of
+// -x is "-" followed by the text of x. It does not check the digits of a binary128 subnormal.
 static void test_long_double()
 {
     const long double smallest {std::numeric_limits<long double>::denorm_min()};
