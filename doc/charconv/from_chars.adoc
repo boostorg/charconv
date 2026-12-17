@@ -9,9 +9,12 @@ https://www.boost.org/LICENSE_1_0.txt
 
 == from_chars overview
 
-`from_chars` is a set of functions that parse a string from `[first, last)` in an attempt to convert the string into `value` according to the `chars_format` specified (if applicable).
-The parsing of number is locale-independent (e.g. equivalent to the "C" locale).
-The result of `from_chars` is `from_chars_result` which on success returns `ptr == last` and `ec == std::errc()`, and on failure returns `ptr` equal to the last valid character parsed or `last` on underflow/overflow, and `ec == std::errc::invalid_argument` or `std::errc::result_out_of_range` respectively. `from_chars` does not require the character sequence to be null-terminated.
+`from_chars` reads a number from the start of `[first, last)` without requiring a null terminator.
+Parsing is locale-independent.
+
+A successful conversion (`ec == std::errc()`) can leave characters unread.
+To require a single number with no trailing characters, also check that `ptr == last`.
+When reading multiple numbers, check that `ptr != last` before inspecting the delimiter at `ptr`.
 
 == Definitions
 [#from_chars_definitions_]
@@ -70,23 +73,15 @@ Compatible with boost::core::string_view, std::string, and std::string_view
 * `fmt` (floating point only) - The format of the buffer. See <<chars_format overview>> for description.
 
 == from_chars_result
-* `ptr` - On return from `from_chars` it is a pointer to the first character not matching the pattern, or pointer to `last` if all characters are successfully parsed.
+* `ptr` - On return from `from_chars`, points just past the matched characters, even if the value is out of range.
+It equals `first` if nothing matched and `last` if the entire range matched.
 * `ec` - https://en.cppreference.com/w/cpp/error/errc[the error code]. Values returned by `from_chars` are:
 
 |===
 |Return Value | Description
-| `std::errc()` | Successful Parsing
-| `std::errc::invalid_argument` | 1) Parsing a negative into an unsigned type
-
-2) Leading `+` sign
-
-3) Leading space
-
-4) Incompatible formatting (e.g. exponent on `chars_format::fixed`, or p as exponent on value that is not `chars_format::hex`). See <<chars_format overview>>
-
-| `std::errc::result_out_of_range` | 1) Overflow
-
-2) Underflow
+| `std::errc()` | The matched number was stored in `value`.
+| `std::errc::invalid_argument` | No number matched at `first`. For example, a leading space, a leading `+`, or a minus sign for an unsigned integer prevents a match.
+| `std::errc::result_out_of_range` | The number matched but overflowed or underflowed the destination type.
 |===
 
 * `operator==` - compares the values of ptr and ec for equality
@@ -98,7 +93,7 @@ Compatible with boost::core::string_view, std::string, and std::string_view
 * These functions have been tested to support `\__int128` and `unsigned __int128`
 * from_chars for integral types is constexpr when compiled using `-std=c++14` or newer
 ** One known exception is GCC 5 which does not support constexpr comparison of `const char*`.
-* A valid string must only contain the characters for numbers. Leading spaces are not ignored, and will return `std::errc::invalid_argument`.
+* After an optional minus sign for signed types, parsing stops at the first character that is not a digit in the chosen base.
 
 === Usage notes for from_chars for floating point types
 * On `std::errc::result_out_of_range` we return ±0 for small values (e.g. 1.0e-99999) or ±HUGE_VAL for large values (e.g. 1.0e+99999) to match the handling of `std::strtod`.
@@ -156,6 +151,35 @@ assert(r2);
 assert(v == v2);
 ----
 
+=== Read Two Comma-Separated Integers
+
+For the first number, check that the next character is a comma.
+For the second, require the end of the range.
+This rejects both a missing value (`42,`) and trailing text (`42,17x`).
+
+[source, c++]
+----
+#include <boost/charconv.hpp>
+#include <cassert>
+
+int main()
+{
+    const char row[] = "42,17";
+    const char* last = row + sizeof(row) - 1; // exclude the null terminator
+    int x, y;
+
+    auto first = boost::charconv::from_chars(row, last, x);
+    if (!first || first.ptr == last || *first.ptr != ',')
+        return 1;
+
+    auto second = boost::charconv::from_chars(first.ptr + 1, last, y);
+    if (!second || second.ptr != last)
+        return 1;
+
+    assert(x == 42 && y == 17);
+}
+----
+
 === Hexadecimal
 ==== Integral
 [source, c++]
@@ -178,6 +202,22 @@ assert(r); // Same as above but less verbose. Added in C++26.
 assert(v == 8.0427e-18);
 ----
 
+=== Stop Before an Exponent
+
+With `chars_format::fixed`, the exponent is not part of the match.
+Conversion succeeds and `ptr` points to the `e`.
+
+[source, c++]
+----
+const char buffer[] = "-1.573e-3";
+double v = 0;
+auto r = boost::charconv::from_chars(buffer, buffer + sizeof(buffer) - 1, v,
+                                     boost::charconv::chars_format::fixed);
+assert(r);
+assert(v == -1.573);
+assert(r.ptr == buffer + 6);
+----
+
 === std::errc::invalid_argument
 
 The below is invalid because a negative value is being parsed into an unsigned integer.
@@ -191,16 +231,6 @@ assert(r.ec == std::errc::invalid_argument);
 assert(!r); // Same as above but less verbose. Added in C++26.
 ----
 
-The below is invalid because a fixed format floating-point value can not have an exponent.
-
-[source, c++]
-----
-const char* buffer = "-1.573e-3";
-double v = 0;
-auto r = boost::charconv::from_chars(buffer, buffer + std::strlen(buffer), v, boost::charconv::chars_format::fixed);
-assert(r.ec == std::errc::invalid_argument);
-assert(!r); // Same as above but less verbose. Added in C++26.
-----
 Note: In the event of `std::errc::invalid_argument`, v is not modified by `from_chars`
 
 === std::errc::result_out_of_range
