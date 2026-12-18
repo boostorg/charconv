@@ -14,6 +14,7 @@
 #include <cstring>
 #include <cerrno>
 #include <cmath>
+#include <utility>
 
 template <typename T>
 void spot_value(const std::string& buffer, T expected_value, boost::charconv::chars_format fmt = boost::charconv::chars_format::general)
@@ -166,13 +167,88 @@ void simple_hex_scientific_test()
     T v1;
     auto r1 = boost::charconv::from_chars(buffer1, buffer1 + std::strlen(buffer1), v1, boost::charconv::chars_format::hex);
     BOOST_TEST(r1.ec == std::errc());
-    BOOST_TEST_EQ(v1, static_cast<T>(80427e-14L));
+    BOOST_TEST_EQ(v1, static_cast<T>(80427.0L / 67108864.0L)); // 0x13a2b * 2^-26
 
     const char* buffer2 = "1.234p-10";
     T v2;
     auto r2 = boost::charconv::from_chars(buffer2, buffer2 + std::strlen(buffer2), v2, boost::charconv::chars_format::hex);
     BOOST_TEST(r2.ec == std::errc());
-    BOOST_TEST_EQ(v2, static_cast<T>(4660e-13L));
+    BOOST_TEST_EQ(v2, static_cast<T>(4660.0L / 4194304.0L)); // 0x1234 * 2^-22
+}
+
+// The exponent of a hex float is a power of 2
+template <typename T>
+void hex_exponent_test()
+{
+    const auto hex = boost::charconv::chars_format::hex;
+
+    spot_value("1p3", static_cast<T>(8), hex);
+    spot_value("1p+3", static_cast<T>(8), hex);
+    spot_value("1P-1", static_cast<T>(0.5), hex);
+    spot_value("ap-1", static_cast<T>(5), hex);
+    spot_value("1.8", static_cast<T>(1.5), hex);
+    spot_value("1.8p1", static_cast<T>(3), hex);
+    spot_value("-1.8p1", static_cast<T>(-3), hex);
+    spot_value("18.8", static_cast<T>(24.5), hex);
+    spot_value(".4", static_cast<T>(0.25), hex);
+    spot_value("0.01", static_cast<T>(0.00390625), hex);
+    spot_value("0.01p0", static_cast<T>(0.00390625), hex);
+    spot_value("0.01p4", static_cast<T>(0.0625), hex);
+    spot_value("00001.8p0", static_cast<T>(1.5), hex);
+    spot_value("ab.cdp0", static_cast<T>(171.80078125), hex);
+}
+
+// An exponent of zero after leading fractional zeros e.g. 0.001e0
+template <typename T>
+void zero_exponent_after_leading_zeros_test()
+{
+    for (const auto fmt : {boost::charconv::chars_format::general, boost::charconv::chars_format::hex})
+    {
+        for (const auto& pair : {std::make_pair("0.001e0", "0.001"), std::make_pair("0.00123e+00", "0.00123"),
+                                 std::make_pair("0.0abcp0", "0.0abc"), std::make_pair("0.0abcp-0", "0.0abc")})
+        {
+            // Decimal pairs for general and hex pairs (with a p exponent) for hex
+            if ((fmt == boost::charconv::chars_format::hex) != (std::strchr(pair.first, 'p') != nullptr))
+            {
+                continue;
+            }
+
+            T v1 = 0;
+            T v2 = 0;
+            const auto r1 = boost::charconv::from_chars(pair.first, pair.first + std::strlen(pair.first), v1, fmt);
+            const auto r2 = boost::charconv::from_chars(pair.second, pair.second + std::strlen(pair.second), v2, fmt);
+            BOOST_TEST(r1.ec == std::errc());
+            BOOST_TEST(r2.ec == std::errc());
+            BOOST_TEST_EQ(v1, v2);
+        }
+    }
+}
+
+void hex_exponent_double_test()
+{
+    const auto hex = boost::charconv::chars_format::hex;
+
+    // Largest finite value and rounding up to infinity
+    spot_value("1.fffffffffffffp1023", (std::numeric_limits<double>::max)(), hex);
+    spot_value("1.fffffffffffff7p1023", (std::numeric_limits<double>::max)(), hex);
+
+    double v = 0;
+    const char* overflow = "1.fffffffffffff8p1023";
+    auto r = boost::charconv::from_chars(overflow, overflow + std::strlen(overflow), v, hex);
+    BOOST_TEST(r.ec == std::errc::result_out_of_range);
+
+    // Subnormals, rounding to nearest with ties to even
+    const double min_subnormal = std::numeric_limits<double>::denorm_min();
+    spot_value("1p-1074", min_subnormal, hex);
+    spot_value("1.000001p-1075", min_subnormal, hex);
+    spot_value("1.8p-1074", 2 * min_subnormal, hex);
+    spot_value("1.4p-1073", 2 * min_subnormal, hex);
+    spot_value("1.cp-1073", 4 * min_subnormal, hex);
+    spot_value("1p-1022", (std::numeric_limits<double>::min)(), hex);
+
+    const char* underflow = "1p-1075";
+    r = boost::charconv::from_chars(underflow, underflow + std::strlen(underflow), v, hex);
+    BOOST_TEST(r.ec == std::errc::result_out_of_range);
 }
 
 template <typename T>
@@ -552,6 +628,13 @@ int main()
     simple_hex_scientific_test<float>();
     simple_hex_scientific_test<double>();
 
+    hex_exponent_test<float>();
+    hex_exponent_test<double>();
+    hex_exponent_double_test();
+
+    zero_exponent_after_leading_zeros_test<float>();
+    zero_exponent_after_leading_zeros_test<double>();
+
     test_empty_hex_range<float>();
     test_empty_hex_range<double>();
 
@@ -566,6 +649,8 @@ int main()
     simple_hex_integer_test<long double>();
     simple_scientific_test<long double>();
     simple_hex_scientific_test<long double>();
+    hex_exponent_test<long double>();
+    zero_exponent_after_leading_zeros_test<long double>();
     test_empty_hex_range<long double>();
     zero_test<long double>();
     test_issue_37<long double>();

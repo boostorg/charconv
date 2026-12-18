@@ -17,6 +17,8 @@
 #include <system_error>
 #include <cstdlib>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 
 namespace boost { namespace charconv { namespace detail {
 
@@ -34,6 +36,63 @@ namespace boost { namespace charconv { namespace detail {
 # pragma clang diagnostic push
 # pragma clang diagnostic ignored "-Wconversion"
 #endif
+
+// The hex parser returns significand * 2^exponent.
+// Round this to at most Digits significant bits (to nearest, ties to even), using fewer bits below the
+// normal range, so that the result can be converted to a floating point type with std::ldexp without further rounding.
+// Digits, Min_exponent and Max_exponent have the same meaning as in std::numeric_limits
+template <int Digits, int Min_exponent, int Max_exponent, typename Unsigned_Integer>
+inline std::errc round_hex_significand(Unsigned_Integer& significand, std::int64_t& exponent) noexcept
+{
+    std::int64_t bits = 0;
+    for (Unsigned_Integer temp = significand; temp != 0U; temp >>= 1U)
+    {
+        ++bits;
+    }
+
+    // The value is in [2^(top - 1), 2^top)
+    const std::int64_t top = exponent + bits;
+    std::int64_t keep = Digits;
+    if (top < Min_exponent)
+    {
+        keep -= Min_exponent - top;
+    }
+
+    if (keep < 0)
+    {
+        // Less than half of the smallest subnormal value
+        significand = 0U;
+        return std::errc::result_out_of_range;
+    }
+
+    if (bits > keep)
+    {
+        const auto shift = static_cast<int>(bits - keep);
+        const Unsigned_Integer shifted = significand >> (shift - 1);
+        const bool round_bit = (shifted & 1U) != 0U;
+        const bool sticky_bits = (shifted << (shift - 1)) != significand;
+
+        significand = shifted >> 1;
+        exponent += shift;
+
+        if (round_bit && (sticky_bits || (significand & 1U) != 0U))
+        {
+            ++significand;
+        }
+
+        if (significand == 0U)
+        {
+            return std::errc::result_out_of_range;
+        }
+
+        if (exponent + keep + 1 > Max_exponent && (significand >> keep) != 0U)
+        {
+            return std::errc::value_too_large;
+        }
+    }
+
+    return (top > Max_exponent) ? std::errc::value_too_large : std::errc();
+}
 
 template <typename T>
 from_chars_result from_chars_float_impl(const char* first, const char* last, T& value, chars_format fmt) noexcept
@@ -70,6 +129,23 @@ from_chars_result from_chars_float_impl(const char* first, const char* last, T& 
     else if (significand == 0)
     {
         value = sign ? static_cast<T>(-0.0L) : static_cast<T>(0.0L);
+        return r;
+    }
+    else if (fmt == chars_format::hex)
+    {
+        const auto ec = round_hex_significand<std::numeric_limits<T>::digits, std::numeric_limits<T>::min_exponent,
+                                              std::numeric_limits<T>::max_exponent>(significand, exponent);
+        if (ec == std::errc::value_too_large)
+        {
+            value = sign ? -std::numeric_limits<T>::infinity() : std::numeric_limits<T>::infinity();
+            r.ec = std::errc::result_out_of_range;
+        }
+        else
+        {
+            value = std::ldexp(static_cast<T>(significand), static_cast<int>(exponent));
+            value = sign ? -value : value;
+            r.ec = ec;
+        }
         return r;
     }
     else if (exponent == -1)
