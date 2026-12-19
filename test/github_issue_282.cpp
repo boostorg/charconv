@@ -6,6 +6,8 @@
 
 #include <boost/charconv.hpp>
 #include <boost/core/lightweight_test.hpp>
+#include <cstring>
+#include <initializer_list>
 
 template <std::size_t size>
 void test_no_format()
@@ -41,6 +43,25 @@ void test_smaller(const T value, const char* res)
         *r.ptr = '\0';
         BOOST_TEST_CSTR_EQ(buffer, res);
     }
+}
+
+template <typename T, std::size_t N>
+void test_short_field(T value, const char (&expected)[N])
+{
+    char buffer[10];
+    const auto fmt = boost::charconv::chars_format::general;
+    for (const auto size : {sizeof(buffer), N - 1})
+    {
+        const auto r = boost::charconv::to_chars(buffer, buffer + size, value, fmt);
+        if (BOOST_TEST(r))
+        {
+            BOOST_TEST(r.ptr == buffer + N - 1);
+            BOOST_TEST(std::memcmp(buffer, expected, N - 1) == 0);
+        }
+    }
+    const auto r = boost::charconv::to_chars(buffer, buffer + N - 2, value, fmt);
+    BOOST_TEST(r.ec == std::errc::value_too_large);
+    BOOST_TEST(r.ptr == buffer + N - 2);
 }
 
 int main()
@@ -80,6 +101,10 @@ int main()
     test_smaller<20>(0.00002f, "2e-05");
     test_smaller<20>(0.00002, "2e-05");
     test_smaller<20>(-0.000099, "-9.9e-05");
+    test_short_field(0.00002f, "2e-05");
+    test_short_field(-0.000099f, "-9.9e-05");
+    test_short_field(0.00002, "2e-05");
+    test_short_field(-0.000099, "-9.9e-05");
 
     return boost::report_errors();
 }

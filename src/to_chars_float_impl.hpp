@@ -22,6 +22,7 @@
 #include <boost/charconv/detail/buffer_sizing.hpp>
 #include <boost/charconv/config.hpp>
 #include <boost/charconv/chars_format.hpp>
+#include <boost/charconv/limits.hpp>
 #include <system_error>
 #include <type_traits>
 #include <array>
@@ -702,6 +703,20 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
             }
             else
             {
+                // Dragonbox needs room for intermediate digits even if the final text fits.
+                constexpr int scratch_size = boost::charconv::limits<Real>::max_chars10;
+                if (last - first < scratch_size)
+                {
+                    char scratch[scratch_size];
+                    const auto r = boost::charconv::detail::dragonbox_to_chars(value, scratch, scratch + scratch_size, fmt);
+                    if (!r || r.ptr - scratch > last - first)
+                    {
+                        return {last, std::errc::value_too_large};
+                    }
+                    const auto size = static_cast<std::size_t>(r.ptr - scratch);
+                    std::memcpy(first, scratch, size);
+                    return {first + size, std::errc()};
+                }
                 return boost::charconv::detail::dragonbox_to_chars(value, first, last, fmt);
             }
         }
