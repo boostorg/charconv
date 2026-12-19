@@ -31,8 +31,8 @@ void test_with_format()
     }
 }
 
-template <std::size_t size>
-void test_smaller(const double value, const char* res)
+template <std::size_t size, typename T>
+void test_smaller(const T value, const char* res)
 {
     char buffer[size];
     const auto r = boost::charconv::to_chars(buffer, buffer + size, value, boost::charconv::chars_format::general);
@@ -74,6 +74,12 @@ int main()
     test_smaller<20>(0.00001, "1e-05");
     test_smaller<100>(0.00001, "1e-05");
     test_smaller<boost::charconv::limits<double>::max_chars10>(0.00001, "1e-05");
+
+    // General format switches to scientific notation below 1e-4.
+    test_smaller<20>(0.0001f, "0.0001");
+    test_smaller<20>(0.00002f, "2e-05");
+    test_smaller<20>(0.00002, "2e-05");
+    test_smaller<20>(-0.000099, "-9.9e-05");
 
     return boost::report_errors();
 }
