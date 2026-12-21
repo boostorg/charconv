@@ -36,6 +36,15 @@ If you are using another build system and you want support for these types you w
 
 IMPORTANT: libquadmath is only available on supported platforms (e.g. Linux with x86, x86_64, PPC64, and IA64).
 
+To build without libquadmath even when it is available, pass `boost.charconv.quadmath=off` to B2, or `-DBOOST_CHARCONV_NO_QUADMATH=ON` to CMake:
+
+[source, bash]
+----
+./b2 boost.charconv.quadmath=off
+----
+
+In that case `BOOST_CHARCONV_HAS_QUADMATH` is not defined and `__float128` support is disabled.
+
 [#enable_cuda_]
 == CUDA Support
 
