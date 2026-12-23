@@ -176,7 +176,9 @@ static void test_long_double()
 static void test_float16()
 {
     const std::float16_t smallest {std::numeric_limits<std::float16_t>::denorm_min()};
-    const std::float16_t largest {std::nextafter(std::numeric_limits<std::float16_t>::min(), static_cast<std::float16_t>(0))};
+    // Not std::nextafter: libstdc++ can call nextafterf16 for it, which glibc 2.39 does not have
+    const std::float16_t largest {static_cast<std::float16_t>(std::numeric_limits<std::float16_t>::min() - smallest)};
+    BOOST_TEST(largest > smallest && largest < std::numeric_limits<std::float16_t>::min());
 
     check_symmetric(smallest);
     check_symmetric(smallest * static_cast<std::float16_t>(3));
