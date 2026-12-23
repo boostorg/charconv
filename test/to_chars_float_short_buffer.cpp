@@ -26,7 +26,7 @@ bool rejected_in_bounds(const std::size_t size, const T value, const chars_forma
     std::memset(buf, '#', sizeof(buf));
     char* const last {buf + size};
 
-    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, last, value, fmt)};
+    const boost::charconv::to_chars_result r = boost::charconv::to_chars(buf, last, value, fmt);
 
     bool untouched {true};
     for (std::size_t i {size}; i < array_size; ++i)
@@ -47,7 +47,7 @@ bool rejected_in_bounds(const std::size_t size, const T value, const chars_forma
     std::memset(buf, '#', sizeof(buf));
     char* const last {buf + size};
 
-    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, last, value, fmt, precision)};
+    const boost::charconv::to_chars_result r = boost::charconv::to_chars(buf, last, value, fmt, precision);
 
     bool untouched {true};
     for (std::size_t i {size}; i < array_size; ++i)
@@ -66,7 +66,7 @@ template <typename T>
 std::string reference_text(const T value, const chars_format fmt)
 {
     char buf[array_size];
-    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, buf + array_size, value, fmt)};
+    const boost::charconv::to_chars_result r = boost::charconv::to_chars(buf, buf + array_size, value, fmt);
     BOOST_TEST(r.ec == std::errc());
     return std::string(buf, r.ptr);
 }

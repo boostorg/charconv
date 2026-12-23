@@ -36,7 +36,7 @@ bool check_size(const std::size_t size, const T value, const chars_format fmt, c
     std::memset(buf, '#', sizeof(buf));
     char* const last {buf + size};
 
-    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, last, value, fmt)};
+    const boost::charconv::to_chars_result r = boost::charconv::to_chars(buf, last, value, fmt);
 
     bool untouched {true};
     for (std::size_t i {size}; i < array_size; ++i)
@@ -61,7 +61,7 @@ template <typename T>
 void sweep(const T value, const chars_format fmt)
 {
     static char big[array_size];
-    const boost::charconv::to_chars_result ref {boost::charconv::to_chars(big, big + array_size, value, fmt)};
+    const boost::charconv::to_chars_result ref = boost::charconv::to_chars(big, big + array_size, value, fmt);
     BOOST_TEST(ref.ec == std::errc());
     const std::string text(big, ref.ptr);
 
@@ -92,7 +92,7 @@ void exact_fit(const T value, const chars_format fmt, const char* expected)
     std::memset(buf, '#', sizeof(buf));
     const std::size_t len {std::strlen(expected)};
 
-    const boost::charconv::to_chars_result r {boost::charconv::to_chars(buf, buf + len, value, fmt)};
+    const boost::charconv::to_chars_result r = boost::charconv::to_chars(buf, buf + len, value, fmt);
     BOOST_TEST(r.ec == std::errc());
     BOOST_TEST(r.ptr == buf + len);
     BOOST_TEST_EQ(std::string(buf, r.ptr), std::string(expected));
@@ -128,7 +128,7 @@ void test_non_finite(const T value, const bool negative, const char* required)
     const chars_format formats[] = {chars_format::general, chars_format::scientific, chars_format::hex};
     for (const chars_format fmt : formats)
     {
-        const boost::charconv::to_chars_result ref {boost::charconv::to_chars(big, big + array_size, value, fmt)};
+        const boost::charconv::to_chars_result ref = boost::charconv::to_chars(big, big + array_size, value, fmt);
         BOOST_TEST(ref.ec == std::errc());
         const std::string text(big, ref.ptr);
         const bool known {text == "nan" || text == "nan(ind)" || text == "-nan(ind)" || text == "nan(snan)" || text == "-nan(snan)" ||
