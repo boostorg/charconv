@@ -336,14 +336,14 @@ int main()
         sweep(value, chars_format::fixed);
     }
 
-    const float floats[] = {0.1F, -2.7638008e+07F, -1.40534165e+17F, 1e-5F, 1.00000012F, 1e-45F, 3.4028235e+38F, 16777216.0F, 1e+10F,
+    const float floats[] = {0.1F, -2.7638008e+07F, -1.40534165e+17F, 1e-5F, 1.00000012F, 1e-45F, (std::numeric_limits<float>::max)(), 16777216.0F, 1e+10F,
                             1e7F, 9999999.0F, 123456.789F, 1.17549435e-38F};
     for (const float value : floats)
     {
         sweep_shortest_formats(value);
     }
 
-    const float fixed_floats[] = {0.1F, -2.7638008e+07F, 1e-5F, 1.00000012F, 16777216.0F, 123456.789F, 1.2345678e-3F, 1e-45F, 3.4028235e+38F};
+    const float fixed_floats[] = {0.1F, -2.7638008e+07F, 1e-5F, 1.00000012F, 16777216.0F, 123456.789F, 1.2345678e-3F, 1e-45F, (std::numeric_limits<float>::max)()};
     for (const float value : fixed_floats)
     {
         sweep(value, chars_format::fixed);

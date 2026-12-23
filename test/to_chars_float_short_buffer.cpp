@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <system_error>
 
@@ -142,7 +143,7 @@ int main()
     }
 
     const float floats[] = {0.0F, -0.0F, 1.0F, 0.1F, -2.7638008e+07F, -1.40534165e+17F, 1e-5F, 1.00000012F, 1e-45F,
-                            3.4028235e+38F, 16777216.0F, 1.5F, 1e+10F};
+                            (std::numeric_limits<float>::max)(), 16777216.0F, 1.5F, 1e+10F};
     for (const float value : floats)
     {
         sweep_all_formats(value);
