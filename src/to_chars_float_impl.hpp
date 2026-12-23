@@ -670,7 +670,8 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
                 {
                     *first++ = '-';
                 }
-                return to_chars_integer_impl(first, last, static_cast<std::uint64_t>(abs_value));
+                // The value is below max_value, and the narrow type lets GCC 5 and 6 see that a float needs at most 10 digits
+                return to_chars_integer_impl(first, last, static_cast<Unsigned_Integer>(abs_value));
             }
             else
             {
