@@ -22,6 +22,7 @@
 #include <boost/charconv/detail/buffer_sizing.hpp>
 #include <boost/charconv/config.hpp>
 #include <boost/charconv/chars_format.hpp>
+#include <boost/charconv/limits.hpp>
 #include <system_error>
 #include <type_traits>
 #include <array>
@@ -61,36 +62,20 @@ inline to_chars_result to_chars_nonfinite(char* first, char* last, Real value, i
 
     if (classification == FP_NAN)
     {
-        bool is_negative = false;
+        const bool is_negative = std::signbit(value);
         const bool is_signaling = issignaling(value);
 
-        if (std::signbit(value))
+        // "-nan(snan)", "nan(snan)", "-nan(ind)" or "nan"
+        const char* text = is_signaling ? (is_negative ? "-nan(snan)" : "nan(snan)") : (is_negative ? "-nan(ind)" : "nan");
+        const std::ptrdiff_t length = static_cast<std::ptrdiff_t>(std::strlen(text));
+
+        if (buffer_size < length)
         {
-            is_negative = true;
-            *first++ = '-';
+            return { last, std::errc::value_too_large };
         }
 
-        if (is_signaling && buffer_size >= (9 + static_cast<int>(is_negative)))
-        {
-            std::memcpy(first, "nan(snan)", 9);
-            offset = 9 + static_cast<int>(is_negative);
-        }
-        else if (is_negative && buffer_size >= 9)
-        {
-            std::memcpy(first, "nan(ind)", 8);
-            offset = 8;
-        }
-        else if (!is_negative && !is_signaling && buffer_size >= 3)
-        {
-            std::memcpy(first, "nan", 3);
-            offset = 3;
-        }
-        else
-        {
-            // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
-        }
-
+        std::memcpy(first, text, static_cast<std::size_t>(length));
+        offset = length;
     }
     else if (classification == FP_INFINITE)
     {
@@ -108,7 +93,7 @@ inline to_chars_result to_chars_nonfinite(char* first, char* last, Real value, i
         else
         {
             // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
+            return { last, std::errc::value_too_large };
         }
     }
     else
@@ -143,32 +128,17 @@ inline to_chars_result to_chars_nonfinite<__float128>(char* first, char* last, _
     {
         const bool is_signaling = issignaling(value);
 
-        if (is_negative)
+        // "-nan(snan)", "nan(snan)", "-nan(ind)" or "nan"
+        const char* text = is_signaling ? (is_negative ? "-nan(snan)" : "nan(snan)") : (is_negative ? "-nan(ind)" : "nan");
+        const std::ptrdiff_t length = static_cast<std::ptrdiff_t>(std::strlen(text));
+
+        if (buffer_size < length)
         {
-            *first++ = '-';
+            return { last, std::errc::value_too_large };
         }
 
-        if (is_signaling && buffer_size >= (9 + static_cast<int>(is_negative)))
-        {
-            std::memcpy(first, "nan(snan)", 9);
-            offset = 9 + static_cast<int>(is_negative);
-        }
-        else if (is_negative && buffer_size >= 9)
-        {
-            std::memcpy(first, "nan(ind)", 8);
-            offset = 8;
-        }
-        else if (!is_negative && !is_signaling && buffer_size >= 3)
-        {
-            std::memcpy(first, "nan", 3);
-            offset = 3;
-        }
-        else
-        {
-            // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
-        }
-
+        std::memcpy(first, text, static_cast<std::size_t>(length));
+        offset = length;
     }
     else if (classification == FP_INFINITE)
     {
@@ -185,7 +155,7 @@ inline to_chars_result to_chars_nonfinite<__float128>(char* first, char* last, _
         else
         {
             // Avoid buffer overflow
-            return { first, std::errc::value_too_large };
+            return { last, std::errc::value_too_large };
         }
     }
     else
@@ -759,12 +729,22 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
             // The dragonbox impl will return the correct type of NaN
             return boost::charconv::detail::dragonbox_to_chars(value, first, last, chars_format::general);
         case FP_ZERO:
-            if (std::signbit(value))
+        {
+            const bool is_negative = std::signbit(value);
+
+            // "0p+0" with an optional sign
+            if (last - first < 4 + static_cast<std::ptrdiff_t>(is_negative))
+            {
+                return {last, std::errc::value_too_large};
+            }
+
+            if (is_negative)
             {
                 *first++ = '-';
             }
             std::memcpy(first, "0p+0", 4); // NOLINT : No null terminator is purposeful
             return {first + 4, std::errc()};
+        }
         default:
             // Do nothing
             (void)precision;
@@ -977,6 +957,114 @@ to_chars_result to_chars_16_bit_float_impl(char* first, char* last, T value, cha
 }
 
 #endif
+
+// Without a precision the output is the shortest text, so the buffer only has to hold that text and
+// not the worst case. The sizes below are the buffer sizes at which a call cannot be rejected for being
+// too small: the longest text in general, scientific and hex format, and the longest in fixed format
+// (all the digits before the point, or "0." then the zeros after the point then the digits).
+// The ryu based types (long double, __float128 and the 16 bit types) print general format as fixed
+// whenever the exponent is within the number of digits, which gives up to twice the digits.
+template <typename Real>
+struct worst_case_size
+{
+    static constexpr std::ptrdiff_t shortest = sizeof(Real) == sizeof(std::uint16_t) ?
+        2 * std::numeric_limits<Real>::max_digits10 + 8 : limits<Real>::max_chars;
+    static constexpr std::ptrdiff_t fixed =
+        std::numeric_limits<Real>::max_exponent10 + 8 > -std::numeric_limits<Real>::min_exponent10 + std::numeric_limits<Real>::max_digits10 + 8 ?
+        std::numeric_limits<Real>::max_exponent10 + 8 : -std::numeric_limits<Real>::min_exponent10 + std::numeric_limits<Real>::max_digits10 + 8;
+};
+
+#ifdef BOOST_CHARCONV_HAS_QUADMATH
+
+template <>
+struct worst_case_size<__float128>
+{
+    static constexpr std::ptrdiff_t shortest = 2 * 36 + 8;
+    static constexpr std::ptrdiff_t fixed = 5120;
+};
+
+#endif
+
+// When long double is the same type as __float128 the specialization above is the one that applies
+#if (BOOST_CHARCONV_LDBL_BITS == 80 || BOOST_CHARCONV_LDBL_BITS == 128) && !defined(BOOST_CHARCONV_LDBL_IS_FLOAT128)
+
+template <>
+struct worst_case_size<long double>
+{
+    static constexpr std::ptrdiff_t shortest = 2 * std::numeric_limits<long double>::max_digits10 + 8;
+    static constexpr std::ptrdiff_t fixed = 5120;
+};
+
+#endif
+
+// Copies the text formatted into temp to [first, last) when it fits
+inline to_chars_result copy_from_local_buffer(char* first, char* last, const char* temp, const to_chars_result& r) noexcept
+{
+    if (r.ec != std::errc())
+    {
+        return {last, r.ec};
+    }
+
+    const std::ptrdiff_t length = r.ptr - temp;
+    if (length > last - first)
+    {
+        return {last, std::errc::value_too_large};
+    }
+
+    std::memcpy(first, temp, static_cast<std::size_t>(length));
+    return {first + length, std::errc()};
+}
+
+template <typename Real>
+inline to_chars_result format_shortest(char* first, char* last, Real value, chars_format fmt, std::false_type) noexcept
+{
+    return to_chars_float_impl(first, last, value, fmt, -1);
+}
+
+#if defined(BOOST_CHARCONV_HAS_FLOAT16) || defined(BOOST_CHARCONV_HAS_BRAINFLOAT16)
+
+template <typename Real>
+inline to_chars_result format_shortest(char* first, char* last, Real value, chars_format fmt, std::true_type) noexcept
+{
+    return to_chars_16_bit_float_impl(first, last, value, fmt, -1);
+}
+
+#endif
+
+// Formats into a local buffer of Size bytes and copies the text if it fits. This is a separate function
+// so that only the calls that need the local buffer pay for its stack frame (about 5 KB for fixed format
+// of the 128 bit types).
+template <std::size_t Size, typename Real, typename Is_16_bit>
+BOOST_NOINLINE to_chars_result to_chars_shortest_local(char* first, char* last, Real value, chars_format fmt, Is_16_bit) noexcept
+{
+    char temp[Size];
+    return copy_from_local_buffer(first, last, temp, format_shortest(temp, temp + sizeof(temp), value, fmt, Is_16_bit()));
+}
+
+// to_chars without a precision. A buffer that holds the worst case is written directly. A smaller
+// buffer gets the text formatted once into a local buffer of the worst case size, which is copied
+// if it fits and rejected with value_too_large if it does not.
+template <typename Real>
+to_chars_result to_chars_shortest(char* first, char* last, Real value, chars_format fmt) noexcept
+{
+    using is_16_bit = std::integral_constant<bool, sizeof(Real) == sizeof(std::uint16_t)>;
+
+    const std::ptrdiff_t buffer_size = last - first;
+
+    if (fmt == chars_format::fixed)
+    {
+        if (buffer_size < worst_case_size<Real>::fixed)
+        {
+            return to_chars_shortest_local<worst_case_size<Real>::fixed>(first, last, value, fmt, is_16_bit());
+        }
+    }
+    else if (buffer_size < worst_case_size<Real>::shortest)
+    {
+        return to_chars_shortest_local<worst_case_size<Real>::shortest>(first, last, value, fmt, is_16_bit());
+    }
+
+    return format_shortest(first, last, value, fmt, is_16_bit());
+}
 
 } // namespace detail
 } // namespace charconv
