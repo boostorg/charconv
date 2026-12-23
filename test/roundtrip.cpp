@@ -386,30 +386,30 @@ template <> void test_roundtrip<long double>(long double value, boost::charconv:
 
 // floating point types, boundary values
 
-template<class T> void test_roundtrip_bv()
+template<class T> void test_roundtrip_bv( boost::charconv::chars_format fmt = boost::charconv::chars_format::general )
 {
-    test_roundtrip( (std::numeric_limits<T>::min)() );
-    test_roundtrip( -(std::numeric_limits<T>::min)() );
-    test_roundtrip( (std::numeric_limits<T>::max)() );
-    test_roundtrip( +(std::numeric_limits<T>::max)() );
+    test_roundtrip( (std::numeric_limits<T>::min)(), fmt );
+    test_roundtrip( -(std::numeric_limits<T>::min)(), fmt );
+    test_roundtrip( (std::numeric_limits<T>::max)(), fmt );
+    test_roundtrip( +(std::numeric_limits<T>::max)(), fmt );
 }
 
 //
 
 template <typename T>
-void test_extreme_values()
+void test_extreme_values(boost::charconv::chars_format fmt = boost::charconv::chars_format::general)
 {
     T current_pos = (std::numeric_limits<T>::max)();
     for (int i = 0; i < 10000; ++i)
     {
-        test_roundtrip<T>(current_pos);
+        test_roundtrip<T>(current_pos, fmt);
         current_pos = std::nexttoward(current_pos, T(0));
     }
 
     current_pos = (std::numeric_limits<T>::min)();
     for (int i = 0; i < 10000; ++i)
     {
-        test_roundtrip<T>(current_pos);
+        test_roundtrip<T>(current_pos, fmt);
         current_pos = std::nextafter(current_pos, T(1));
     }
 }
@@ -474,6 +474,8 @@ int main()
 
     #ifdef BOOST_CHARCONV_HAS_FLOAT16
     {
+        // The random float16_t values are not round tripped in hex: to_chars writes zero as 1p-15
+        // and from_chars returns a pointer one character short for inf (both separate defects)
         std::float16_t const small_q = std::pow(1.0F16, -16.0F16);
 
         for( int i = 0; i < N; ++i )
@@ -492,6 +494,7 @@ int main()
         }
 
         test_roundtrip_bv<std::float16_t>();
+        test_roundtrip_bv<std::float16_t>( boost::charconv::chars_format::hex );
     }
     #endif
 
@@ -503,18 +506,23 @@ int main()
         {
             std::bfloat16_t w0 = static_cast<std::bfloat16_t>( rng() ); // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
 
             std::bfloat16_t w1 = static_cast<std::bfloat16_t>( rng() ) * small_q ; // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
 
             std::bfloat16_t w2 = (std::numeric_limits<std::bfloat16_t>::max)() / static_cast<std::bfloat16_t>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
 
             std::bfloat16_t w3 = (std::numeric_limits<std::bfloat16_t>::min)() * static_cast<std::bfloat16_t>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
         }
 
         test_roundtrip_bv<std::bfloat16_t>();
+        test_roundtrip_bv<std::bfloat16_t>( boost::charconv::chars_format::hex );
     }
     #endif
 
@@ -525,22 +533,27 @@ int main()
         {
             float w0 = static_cast<float>( rng() ); // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
             test_roundtrip( w0, boost::charconv::chars_format::fixed );
 
             float w1 = static_cast<float>( rng() ) * static_cast<float>( q ); // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
             test_roundtrip( w1, boost::charconv::chars_format::fixed );
 
             float w2 = FLT_MAX / static_cast<float>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
             test_roundtrip( w2, boost::charconv::chars_format::fixed );
 
             float w3 = FLT_MIN * static_cast<float>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
             test_roundtrip( w3, boost::charconv::chars_format::fixed );
         }
 
         test_roundtrip_bv<float>();
+        test_roundtrip_bv<float>( boost::charconv::chars_format::hex );
     }
 
     #ifdef BOOST_CHARCONV_HAS_FLOAT32
@@ -549,18 +562,23 @@ int main()
         {
             std::float32_t w0 = static_cast<std::float32_t>( rng() ); // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
 
             std::float32_t w1 = static_cast<std::float32_t>( rng() ) *  static_cast<std::float32_t>(q) ; // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
 
             std::float32_t w2 = (std::numeric_limits<std::float32_t>::max)() / static_cast<std::float32_t>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
 
             std::float32_t w3 = (std::numeric_limits<std::float32_t>::min)() * static_cast<std::float32_t>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
         }
 
         test_roundtrip_bv<std::float32_t>();
+        test_roundtrip_bv<std::float32_t>( boost::charconv::chars_format::hex );
     }
     #endif
 
@@ -571,20 +589,25 @@ int main()
         {
             double w0 = static_cast<double>( rng() ) * 1.0; // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
             test_roundtrip( w0, boost::charconv::chars_format::fixed );
 
             double w1 = static_cast<double>( rng() ) * q; // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
             test_roundtrip( w1, boost::charconv::chars_format::fixed );
 
             double w2 = DBL_MAX / static_cast<double>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
 
             double w3 = DBL_MIN * static_cast<double>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
         }
 
         test_roundtrip_bv<double>();
+        test_roundtrip_bv<double>( boost::charconv::chars_format::hex );
     }
 
     #ifdef BOOST_CHARCONV_HAS_FLOAT64
@@ -593,18 +616,23 @@ int main()
         {
             std::float64_t w0 = static_cast<std::float64_t>( rng() ); // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
 
             std::float64_t w1 = static_cast<std::float64_t>( rng() ) * static_cast<std::float64_t>(q) ; // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
 
             std::float64_t w2 = (std::numeric_limits<std::float64_t>::max)() / static_cast<std::float64_t>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
 
             std::float64_t w3 = (std::numeric_limits<std::float64_t>::min)() * static_cast<std::float64_t>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
         }
 
         test_roundtrip_bv<std::float64_t>();
+        test_roundtrip_bv<std::float64_t>( boost::charconv::chars_format::hex );
     }
     #endif
 
@@ -618,21 +646,27 @@ int main()
         {
             long double w0 = static_cast<long double>( rng() ) * 1.0L; // 0 .. 2^64
             test_roundtrip( w0 );
+            test_roundtrip( w0, boost::charconv::chars_format::hex );
 
             long double w1 = static_cast<long double>( rng() ) * ql; // 0.0 .. 1.0
             test_roundtrip( w1 );
+            test_roundtrip( w1, boost::charconv::chars_format::hex );
 
             long double w2 = LDBL_MAX / static_cast<long double>( rng() ); // large values
             test_roundtrip( w2 );
+            test_roundtrip( w2, boost::charconv::chars_format::hex );
 
             long double w3 = LDBL_MIN * static_cast<long double>( rng() ); // small values
             test_roundtrip( w3 );
+            test_roundtrip( w3, boost::charconv::chars_format::hex );
 
             long double w4 = -static_cast<long double>( rng() ) * 1.0L; // -0 .. 2^64
             test_roundtrip( w4 );
+            test_roundtrip( w4, boost::charconv::chars_format::hex );
         }
 
         test_roundtrip_bv<long double>();
+        test_roundtrip_bv<long double>( boost::charconv::chars_format::hex );
     }
 
     #endif
@@ -653,6 +687,19 @@ int main()
 
     test_extreme_values<float>();
     test_extreme_values<double>();
+
+    test_extreme_values<float>(boost::charconv::chars_format::hex);
+    test_extreme_values<double>(boost::charconv::chars_format::hex);
+
+    // Hex values in the subnormal range
+    for (int i = 0; i < N; ++i)
+    {
+        float s0 = FLT_MIN / static_cast<float>( (rng() >> 40) + 1U );
+        test_roundtrip(s0, boost::charconv::chars_format::hex);
+
+        double s1 = DBL_MIN / static_cast<double>( (rng() >> 11) + 1U );
+        test_roundtrip(s1, boost::charconv::chars_format::hex);
+    }
 
     return boost::report_errors();
 }

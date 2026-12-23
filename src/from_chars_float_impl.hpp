@@ -9,6 +9,7 @@
 #include <boost/charconv/detail/config.hpp>
 #include <boost/charconv/detail/from_chars_result.hpp>
 #include <boost/charconv/detail/parser.hpp>
+#include <boost/charconv/detail/from_chars_hex_float.hpp>
 #include <boost/charconv/detail/compute_float32.hpp>
 #include <boost/charconv/detail/compute_float64.hpp>
 #include <boost/charconv/detail/bit_layouts.hpp>
@@ -38,6 +39,13 @@ namespace boost { namespace charconv { namespace detail {
 template <typename T>
 from_chars_result from_chars_float_impl(const char* first, const char* last, T& value, chars_format fmt) noexcept
 {
+    // Hexadecimal text has a base 16 significand and a binary exponent, so it is rounded
+    // in base 2 rather than converted with the powers of 10 below. inf and nan keep the parser.
+    if (fmt == chars_format::hex && !hex_float::starts_nonfinite(first, last))
+    {
+        return from_chars_hex_float_ieee(first, last, value);
+    }
+
     bool sign {};
     std::uint64_t significand {};
     std::int64_t  exponent {};

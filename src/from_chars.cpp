@@ -13,6 +13,7 @@
 
 #include "float128_impl.hpp"
 #include "from_chars_float_impl.hpp"
+#include <boost/charconv/detail/from_chars_hex_float.hpp>
 #include <boost/charconv/detail/fast_float/fast_float.hpp>
 #include <boost/charconv/from_chars.hpp>
 #include <boost/charconv/detail/bit_layouts.hpp>
@@ -31,6 +32,23 @@
 #if defined(__GNUC__) && __GNUC__ < 5
 # pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #endif
+
+namespace {
+
+// Exact scaling for the hex float path (see from_chars_hex_float.hpp)
+#if defined(BOOST_CHARCONV_HAS_FLOAT16) || defined(BOOST_CHARCONV_HAS_BRAINFLOAT16)
+float hex_scale_float(float x, int e) noexcept { return std::ldexp(x, e); }
+#endif
+
+#if !(BOOST_CHARCONV_LDBL_BITS == 64 || defined(BOOST_MSVC)) && !defined(BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE) && !defined(BOOST_CHARCONV_LDBL_IS_FLOAT128)
+long double hex_scale_long_double(long double x, int e) noexcept { return std::ldexp(x, e); }
+#endif
+
+#ifdef BOOST_CHARCONV_HAS_QUADMATH
+__float128 hex_scale_float128(__float128 x, int e) noexcept { return ldexpq(x, e); }
+#endif
+
+} // namespace
 
 boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char* first, const char* last, float& value, boost::charconv::chars_format fmt) noexcept
 {
@@ -53,6 +71,13 @@ boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char
 #ifdef BOOST_CHARCONV_HAS_QUADMATH
 boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char* first, const char* last, __float128& value, boost::charconv::chars_format fmt) noexcept
 {
+    // Hexadecimal text is rounded in base 2. inf and nan keep the parser below.
+    if (fmt == boost::charconv::chars_format::hex && !boost::charconv::detail::hex_float::starts_nonfinite(first, last))
+    {
+        return boost::charconv::detail::from_chars_hex_float_scaled<__float128>(first, last, value, 113, -16382, 16383,
+            static_cast<__float128>(std::numeric_limits<double>::infinity()), hex_scale_float128);
+    }
+
     bool sign {};
     std::int64_t exponent {};
 
@@ -138,6 +163,20 @@ boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char
 boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char* first, const char* last, std::float16_t& value, boost::charconv::chars_format fmt) noexcept
 {
     float f;
+
+    // Hexadecimal text is rounded directly to 11 bits: rounding to float first would round twice
+    if (fmt == boost::charconv::chars_format::hex && !boost::charconv::detail::hex_float::starts_nonfinite(first, last))
+    {
+        const auto hr = boost::charconv::detail::from_chars_hex_float_scaled<float>(first, last, f, 11, -14, 15,
+            std::numeric_limits<float>::infinity(), hex_scale_float);
+        if (hr.ec == std::errc())
+        {
+            value = static_cast<std::float16_t>(f);
+        }
+
+        return hr;
+    }
+
     auto r = boost::charconv::from_chars_erange(first, last, f, fmt);
     if (r.ec == std::errc())
     {
@@ -193,6 +232,20 @@ boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char
 boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char* first, const char* last, std::bfloat16_t& value, boost::charconv::chars_format fmt) noexcept
 {
     float f;
+
+    // Hexadecimal text is rounded directly to 8 bits: rounding to float first would round twice
+    if (fmt == boost::charconv::chars_format::hex && !boost::charconv::detail::hex_float::starts_nonfinite(first, last))
+    {
+        const auto hr = boost::charconv::detail::from_chars_hex_float_scaled<float>(first, last, f, 8, -126, 127,
+            std::numeric_limits<float>::infinity(), hex_scale_float);
+        if (hr.ec == std::errc())
+        {
+            value = static_cast<std::bfloat16_t>(f);
+        }
+
+        return hr;
+    }
+
     auto r = boost::charconv::from_chars_erange(first, last, f, fmt);
     if (r.ec == std::errc())
     {
@@ -234,6 +287,14 @@ boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char
 boost::charconv::from_chars_result boost::charconv::from_chars_erange(const char* first, const char* last, long double& value, boost::charconv::chars_format fmt) noexcept
 {
     static_assert(std::numeric_limits<long double>::is_iec559, "Long double must be IEEE 754 compliant");
+
+    // Hexadecimal text is rounded in base 2. inf and nan keep the parser below.
+    if (fmt == boost::charconv::chars_format::hex && !boost::charconv::detail::hex_float::starts_nonfinite(first, last))
+    {
+        return boost::charconv::detail::from_chars_hex_float_scaled<long double>(first, last, value,
+            std::numeric_limits<long double>::digits, std::numeric_limits<long double>::min_exponent - 1,
+            std::numeric_limits<long double>::max_exponent - 1, std::numeric_limits<long double>::infinity(), hex_scale_long_double);
+    }
 
     bool sign {};
     std::int64_t exponent {};
