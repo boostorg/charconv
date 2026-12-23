@@ -405,9 +405,9 @@ to_chars_result to_chars_hex(char* first, char* last, Real value, int precision)
     const std::uint32_t abs_unbiased_exponent = unbiased_exponent < 0 ? static_cast<std::uint32_t>(-unbiased_exponent) :
                                                 static_cast<std::uint32_t>(unbiased_exponent);
 
-    // Bounds check
-    const std::ptrdiff_t total_length = total_buffer_length(real_precision, abs_unbiased_exponent, (value < 0));
-    if (total_length > buffer_size)
+    // Bounds check. The sum is held in long long since it overflows int for a precision near INT_MAX
+    const long long total_length = static_cast<long long>(value < 0) + 1 + real_precision + 2 + num_digits(abs_unbiased_exponent);
+    if (total_length > static_cast<long long>(buffer_size))
     {
         return {last, std::errc::value_too_large};
     }
