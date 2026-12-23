@@ -454,7 +454,9 @@ from_chars_result from_chars_hex_float_ieee(const char* first, const char* last,
     }
     else if (rounded.result == hex_float::kind::overflow)
     {
-        bits = static_cast<std::uint64_t>(max_exp - min_exp + 2) << (digits - 1);
+        // The field of infinity. It is a named constant because MSVC 14.0 warns (C4554) on the sum inside the shift
+        constexpr std::uint64_t infinity_field {static_cast<std::uint64_t>(max_exp - min_exp + 2)};
+        bits = infinity_field << (digits - 1);
     }
 
     if (sign)
