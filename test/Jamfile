@@ -86,3 +86,4 @@ run github_issue_296.cpp ;
 run to_chars_float_subnormal.cpp ;
 run to_chars_float_short_buffer.cpp ;
 run to_chars_float_exact_fit.cpp ;
+run to_chars_float_hex_negative_subnormal.cpp ;
