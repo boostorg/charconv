@@ -59,6 +59,7 @@ run test_boost_json_values.cpp ;
 run to_chars_float_STL_comp.cpp : : : [ requires cxx17_hdr_charconv ] ;
 run to_chars_float_fixed_round_up.cpp ;
 run from_chars_float2.cpp ;
+run from_chars_float_hex.cpp ;
 run-fail STL_benchmark.cpp : : : [ requires cxx17_hdr_charconv ] [ check-target-builds ../config//has_double_conversion "Google double-coversion support" : <library>"double-conversion" ] ;
 run test_float128.cpp ;
 run P2497.cpp ;
@@ -83,3 +84,12 @@ run to_chars_int128_negative.cpp ;
 run from_chars_int128_bounds.cpp ;
 run github_issue_296.cpp ;
 run to_chars_float_subnormal.cpp ;
+run to_chars_float_short_buffer.cpp ;
+run to_chars_float_exact_fit.cpp ;
+run to_chars_float_hex_negative_subnormal.cpp ;
+compile to_chars_integer_constexpr_all_bits.cpp ;
+run to_chars_float_precision_overflow.cpp ;
+# Opt-in (allocates 2 GiB, writes about 8 GiB): b2 libs/charconv/test//to_chars_float_huge_precision
+# Kept on one line with a requirement so that the CMake test job, which only reads bare 'run x.cpp ;' lines, skips it
+run to_chars_float_huge_precision.cpp : : : <define>BOOST_CHARCONV_HUGE_BUFFER_TEST=1 ;
+explicit to_chars_float_huge_precision ;
