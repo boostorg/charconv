@@ -374,8 +374,11 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         *result++ = '-';
     }
 
+    // What is left for the text after the sign
+    const auto capacity = result_size - static_cast<ptrdiff_t>(v.sign);
+
     unsigned_128_type output = v.mantissa;
-    const auto r = to_chars_128integer_impl(result, result + result_size, output);
+    const auto r = to_chars_128integer_impl(result, result + capacity, output);
     if (r.ec != std::errc())
     {
         return -static_cast<int>(r.ec);
@@ -396,8 +399,7 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         // Option 1: We need to do nothing but insert 0s
         if (precision > 0)
         {
-            const auto current_size = static_cast<ptrdiff_t>(current_len) + static_cast<ptrdiff_t>(v.sign);
-            if (current_size >= result_size || static_cast<ptrdiff_t>(precision) > result_size - current_size - 1)
+            if (current_len >= capacity || static_cast<ptrdiff_t>(precision) > capacity - current_len - 1)
             {
                 return -static_cast<int>(std::errc::value_too_large);
             }
@@ -412,7 +414,8 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
     {
         // Option 2: Append 0s to the end of the number until we get the proper significand value
         // Then we need precison worth of zeros after the decimal point as applicable
-        if (current_len + v.exponent > result_size)
+        // One more for the decimal point
+        if (current_len + v.exponent + 1 > capacity)
         {
             return -static_cast<int>(std::errc::value_too_large);
         }
@@ -426,9 +429,10 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
     else if ((-v.exponent) < current_len)
     {
         // Option 3: Insert a decimal point into the middle of the existing number
-        if (current_len + v.exponent + 1 > result_size)
+        // All of the digits are written before the text is cut to the precision
+        if (current_len + 1 > capacity)
         {
-            return -static_cast<int>(std::errc::result_out_of_range);
+            return -static_cast<int>(std::errc::value_too_large);
         }
 
         memmove(result + current_len + v.exponent + 1, result + current_len + v.exponent, static_cast<std::size_t>(-v.exponent));
@@ -437,9 +441,10 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         memcpy(shift, ".", 1U);
         ++current_len;
 
-        // Taken from the exponent so that GCC 11 can see that a negative precision never reaches the padding below
+        // Taken from the exponent so that GCC 11 can see that a negative precision never reaches the padding below.
+        // A negative precision means that all of the digits are kept.
         const auto fraction_len = static_cast<int>(-v.exponent);
-        if (fraction_len > precision)
+        if (precision >= 0 && fraction_len > precision)
         {
             if (precision > 0)
             {
@@ -482,13 +487,13 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         else
         {
             precision -= fraction_len;
-            result += current_len + v.exponent + 1;
+            result += current_len;
         }
     }
     else
     {
         // Option 4: Leading 0s
-        if (-v.exponent + 2 > result_size)
+        if (-v.exponent + 2 > capacity)
         {
             return -static_cast<int>(std::errc::value_too_large);
         }
@@ -503,9 +508,9 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
 
     if (precision > 0)
     {
-        if (current_len + precision > result_size)
+        if (static_cast<ptrdiff_t>(precision) > capacity - current_len)
         {
-            return -static_cast<int>(std::errc::result_out_of_range);
+            return -static_cast<int>(std::errc::value_too_large);
         }
 
         memset(result, '0', static_cast<std::size_t>(precision));
@@ -566,7 +571,8 @@ static inline int generic_to_chars(const struct floating_decimal_128 v, char* re
         result[index++] = '-';
     }
 
-    if (index + olength > static_cast<size_t>(result_size))
+    // The digits and the decimal point if there is more than one digit
+    if (index + olength + static_cast<size_t>(olength > 1) > static_cast<size_t>(result_size))
     {
         return -static_cast<int>(std::errc::value_too_large);
     }
@@ -609,8 +615,14 @@ static inline int generic_to_chars(const struct floating_decimal_128 v, char* re
                 index = static_cast<size_t>(precision) + 2 + static_cast<size_t>(v.sign); // In scientific format the precision is just the decimal places
             }
 
+            // The cut can be one past the digits
+            if (index > static_cast<size_t>(result_size))
+            {
+                return -static_cast<int>(std::errc::value_too_large);
+            }
+
             // Now we need to see if we need to round
-            if (result[index] >= '5' && index < olength + 1 + static_cast<size_t>(v.sign))
+            if (index < olength + 1 + static_cast<size_t>(v.sign) && result[index] >= '5')
             {
                 bool continue_rounding = false;
                 auto current_index = index;
@@ -655,8 +667,16 @@ static inline int generic_to_chars(const struct floating_decimal_128 v, char* re
     }
 
     // Print the exponent.
-    result[index++] = 'e';
     int32_t exp = v.exponent + static_cast<int32_t>(olength) - 1;
+
+    // The letter, the sign and at least 2 digits
+    const auto exp_digits = static_cast<size_t>(num_digits(exp < 0 ? -exp : exp));
+    if (index + 2 + (exp_digits < 2 ? 2 : exp_digits) > static_cast<size_t>(result_size))
+    {
+        return -static_cast<int>(std::errc::value_too_large);
+    }
+
+    result[index++] = 'e';
     if (exp < 0)
     {
         result[index++] = '-';
@@ -763,11 +783,7 @@ static inline struct floating_decimal_128 long_double_to_fd128(long double d) no
     std::memcpy(&bits, &d, sizeof(long double));
 
     #if LDBL_MANT_DIG == 113 // binary128 (e.g. ARM, S390X, PPC64LE)
-    # ifdef __PPC64__
-        return generic_binary_to_decimal(bits, 112, 15, false);
-    # else
-        return generic_binary_to_decimal(bits, 112, 15, true);
-    # endif
+    return generic_binary_to_decimal(bits, 112, 15, false);
     #elif LDBL_MANT_DIG == 106 // ibm128 (e.g. PowerPC)
     return generic_binary_to_decimal(bits, 105, 11, true);
     #endif
