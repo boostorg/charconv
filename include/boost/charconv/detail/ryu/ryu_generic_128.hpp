@@ -437,9 +437,10 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         memcpy(shift, ".", 1U);
         ++current_len;
 
-        // Taken from the exponent so that GCC 11 can see that a negative precision never reaches the padding below
+        // Taken from the exponent so that GCC 11 can see that a negative precision never reaches the padding below.
+        // A negative precision means that all of the digits are kept.
         const auto fraction_len = static_cast<int>(-v.exponent);
-        if (fraction_len > precision)
+        if (precision >= 0 && fraction_len > precision)
         {
             if (precision > 0)
             {

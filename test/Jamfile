@@ -89,6 +89,7 @@ run to_chars_float_exact_fit.cpp ;
 run to_chars_float_hex_negative_subnormal.cpp ;
 compile to_chars_integer_constexpr_all_bits.cpp ;
 run to_chars_float_precision_overflow.cpp ;
+run to_chars_long_double_fraction.cpp ;
 # Opt-in (allocates 2 GiB, writes about 8 GiB): b2 libs/charconv/test//to_chars_float_huge_precision
 # Kept on one line with a requirement so that the CMake test job, which only reads bare 'run x.cpp ;' lines, skips it
 run to_chars_float_huge_precision.cpp : : : <define>BOOST_CHARCONV_HUGE_BUFFER_TEST=1 ;
