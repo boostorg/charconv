@@ -92,6 +92,38 @@ static void test_padded()
     padded(-123.0L, 20, "-123.00000000000000000000");
 }
 
+// A buffer that is too small gives value_too_large and never a pointer past the end of the buffer
+static void scientific(const long double value, const int precision)
+{
+    char expected[128];
+    const auto full = boost::charconv::to_chars(expected, expected + sizeof(expected), value, chars_format::scientific, precision);
+    BOOST_TEST(full.ec == std::errc());
+    const std::string expected_text(expected, full.ptr);
+
+    for (std::size_t size = 1; size <= expected_text.size() + 1; ++size)
+    {
+        char buffer[128];
+        const auto r = boost::charconv::to_chars(buffer, buffer + size, value, chars_format::scientific, precision);
+
+        if (r.ec == std::errc() && BOOST_TEST(r.ptr <= buffer + size))
+        {
+            BOOST_TEST_EQ(std::string(buffer, r.ptr), expected_text);
+        }
+        else
+        {
+            BOOST_TEST(r.ec == std::errc::value_too_large);
+            BOOST_TEST(r.ptr == buffer + size);
+        }
+    }
+}
+
+static void test_scientific()
+{
+    scientific(1.5L, 17);
+    scientific(-1.5L, 25);
+    scientific(0.0078125L, 40);
+}
+
 #endif
 
 int main()
@@ -99,6 +131,7 @@ int main()
     #ifndef BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
     test_shortest();
     test_padded();
+    test_scientific();
     #endif
 
     return boost::report_errors();
