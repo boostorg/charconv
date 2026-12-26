@@ -436,7 +436,10 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         const auto shift_width = (shift - result) + 1;
         memcpy(shift, ".", 1U);
         ++current_len;
-        if (current_len - shift_width > precision)
+
+        // Taken from the exponent so that GCC 11 can see that a negative precision never reaches the padding below
+        const auto fraction_len = static_cast<int>(-v.exponent);
+        if (fraction_len > precision)
         {
             if (precision > 0)
             {
@@ -478,7 +481,7 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         }
         else
         {
-            precision -= current_len - static_cast<int>(shift_width);
+            precision -= fraction_len;
             result += current_len + v.exponent + 1;
         }
     }
