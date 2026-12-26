@@ -44,12 +44,57 @@ static void test_shortest()
     shortest(0.0078125L, "0.0078125");
 }
 
+// Formats into every buffer size up to one more than the text and checks the bytes after the buffer
+static void padded(const long double value, const int precision, const char* expected)
+{
+    const std::size_t length = std::strlen(expected);
+
+    char buffer[128];
+    const auto r = boost::charconv::to_chars(buffer, buffer + sizeof(buffer), value, chars_format::fixed, precision);
+    BOOST_TEST(r.ec == std::errc());
+    BOOST_TEST_EQ(std::string(buffer, r.ptr), std::string(expected));
+
+    for (std::size_t size = 1; size <= length + 1; ++size)
+    {
+        std::memset(buffer, '#', sizeof(buffer));
+        const auto short_r = boost::charconv::to_chars(buffer, buffer + size, value, chars_format::fixed, precision);
+
+        if (short_r.ec == std::errc())
+        {
+            BOOST_TEST_EQ(std::string(buffer, short_r.ptr), std::string(expected));
+        }
+
+        BOOST_TEST_EQ(std::string(buffer + size, buffer + sizeof(buffer)), std::string(sizeof(buffer) - size, '#'));
+    }
+}
+
+static void test_padded()
+{
+    // The zeros go after the last digit
+    padded(1.25L, 2, "1.25");
+    padded(1.25L, 5, "1.25000");
+    padded(-1.25L, 5, "-1.25000");
+    padded(99.75L, 20, "99.75000000000000000000");
+    padded(123.0625L, 8, "123.06250000");
+    padded(-123.0625L, 20, "-123.06250000000000000000");
+
+    // The sign and the decimal point count towards the size
+    padded(-1.5L, 20, "-1.50000000000000000000");
+    padded(-0.5L, 20, "-0.50000000000000000000");
+    padded(-0.0078125L, 20, "-0.00781250000000000000");
+    padded(100.0L, 20, "100.00000000000000000000");
+    padded(-100.0L, 20, "-100.00000000000000000000");
+    padded(-10000000000.0L, 8, "-10000000000.00000000");
+    padded(-123.0L, 20, "-123.00000000000000000000");
+}
+
 #endif
 
 int main()
 {
     #ifndef BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
     test_shortest();
+    test_padded();
     #endif
 
     return boost::report_errors();

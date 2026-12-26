@@ -374,8 +374,11 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         *result++ = '-';
     }
 
+    // What is left for the text after the sign
+    const auto capacity = result_size - static_cast<ptrdiff_t>(v.sign);
+
     unsigned_128_type output = v.mantissa;
-    const auto r = to_chars_128integer_impl(result, result + result_size, output);
+    const auto r = to_chars_128integer_impl(result, result + capacity, output);
     if (r.ec != std::errc())
     {
         return -static_cast<int>(r.ec);
@@ -396,8 +399,7 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         // Option 1: We need to do nothing but insert 0s
         if (precision > 0)
         {
-            const auto current_size = static_cast<ptrdiff_t>(current_len) + static_cast<ptrdiff_t>(v.sign);
-            if (current_size >= result_size || static_cast<ptrdiff_t>(precision) > result_size - current_size - 1)
+            if (current_len >= capacity || static_cast<ptrdiff_t>(precision) > capacity - current_len - 1)
             {
                 return -static_cast<int>(std::errc::value_too_large);
             }
@@ -412,7 +414,8 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
     {
         // Option 2: Append 0s to the end of the number until we get the proper significand value
         // Then we need precison worth of zeros after the decimal point as applicable
-        if (current_len + v.exponent > result_size)
+        // One more for the decimal point
+        if (current_len + v.exponent + 1 > capacity)
         {
             return -static_cast<int>(std::errc::value_too_large);
         }
@@ -426,9 +429,10 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
     else if ((-v.exponent) < current_len)
     {
         // Option 3: Insert a decimal point into the middle of the existing number
-        if (current_len + v.exponent + 1 > result_size)
+        // All of the digits are written before the text is cut to the precision
+        if (current_len + 1 > capacity)
         {
-            return -static_cast<int>(std::errc::result_out_of_range);
+            return -static_cast<int>(std::errc::value_too_large);
         }
 
         memmove(result + current_len + v.exponent + 1, result + current_len + v.exponent, static_cast<std::size_t>(-v.exponent));
@@ -483,13 +487,13 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
         else
         {
             precision -= fraction_len;
-            result += current_len + v.exponent + 1;
+            result += current_len;
         }
     }
     else
     {
         // Option 4: Leading 0s
-        if (-v.exponent + 2 > result_size)
+        if (-v.exponent + 2 > capacity)
         {
             return -static_cast<int>(std::errc::value_too_large);
         }
@@ -504,9 +508,9 @@ static inline int generic_to_chars_fixed(const struct floating_decimal_128 v, ch
 
     if (precision > 0)
     {
-        if (current_len + precision > result_size)
+        if (static_cast<ptrdiff_t>(precision) > capacity - current_len)
         {
-            return -static_cast<int>(std::errc::result_out_of_range);
+            return -static_cast<int>(std::errc::value_too_large);
         }
 
         memset(result, '0', static_cast<std::size_t>(precision));
