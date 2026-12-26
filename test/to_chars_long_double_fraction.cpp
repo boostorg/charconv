@@ -48,6 +48,9 @@ static void test_shortest()
     shortest(0.0078125L, "0.0078125");
 }
 
+// A buffer below this size may be rejected even if the text fits, see get_real_precision
+static constexpr std::size_t always_accepted = 33;
+
 // Formats into every buffer size up to one more than the text and checks the bytes after the buffer
 static void padded(const long double value, const int precision, const char* expected)
 {
@@ -66,6 +69,11 @@ static void padded(const long double value, const int precision, const char* exp
         if (short_r.ec == std::errc())
         {
             BOOST_TEST_EQ(std::string(buffer, short_r.ptr), std::string(expected));
+        }
+        else
+        {
+            BOOST_TEST(short_r.ec == std::errc::value_too_large);
+            BOOST_TEST(size < length || size < always_accepted);
         }
 
         BOOST_TEST_EQ(std::string(buffer + size, buffer + sizeof(buffer)), std::string(sizeof(buffer) - size, '#'));
@@ -90,6 +98,12 @@ static void test_padded()
     padded(-100.0L, 20, "-100.00000000000000000000");
     padded(-10000000000.0L, 8, "-10000000000.00000000");
     padded(-123.0L, 20, "-123.00000000000000000000");
+
+    // Long enough that every size that holds the text is accepted
+    padded(-1.25L, 40, "-1.2500000000000000000000000000000000000000");
+    padded(123.0L, 40, "123.0000000000000000000000000000000000000000");
+    padded(-100.0L, 40, "-100.0000000000000000000000000000000000000000");
+    padded(-0.5L, 40, "-0.5000000000000000000000000000000000000000");
 }
 
 // A buffer that is too small gives value_too_large and never a pointer past the end of the buffer
@@ -100,10 +114,12 @@ static void scientific(const long double value, const int precision)
     BOOST_TEST(full.ec == std::errc());
     const std::string expected_text(expected, full.ptr);
 
-    for (std::size_t size = 1; size <= expected_text.size() + 1; ++size)
+    for (std::size_t size = 1; size <= expected_text.size() + 2; ++size)
     {
         char buffer[128];
+        std::memset(buffer, '#', sizeof(buffer));
         const auto r = boost::charconv::to_chars(buffer, buffer + size, value, chars_format::scientific, precision);
+        BOOST_TEST_EQ(std::string(buffer + size, buffer + sizeof(buffer)), std::string(sizeof(buffer) - size, '#'));
 
         if (r.ec == std::errc() && BOOST_TEST(r.ptr <= buffer + size))
         {
@@ -113,6 +129,8 @@ static void scientific(const long double value, const int precision)
         {
             BOOST_TEST(r.ec == std::errc::value_too_large);
             BOOST_TEST(r.ptr == buffer + size);
+            // The printf fallback needs one more byte for the null terminator
+            BOOST_TEST(size <= expected_text.size() || size < always_accepted);
         }
     }
 }
@@ -122,6 +140,12 @@ static void test_scientific()
     scientific(1.5L, 17);
     scientific(-1.5L, 25);
     scientific(0.0078125L, 40);
+
+    // As many digits as the type holds, so the exponent is what does not fit
+    scientific(3.14159265358979323846L, 17);
+    scientific(-2.71828182845904523536L, 17);
+    scientific(-1.2345678901234567e-300L, 16);
+    scientific(-1.2345678901234567e-30L, 17);
 }
 
 #endif

@@ -571,7 +571,8 @@ static inline int generic_to_chars(const struct floating_decimal_128 v, char* re
         result[index++] = '-';
     }
 
-    if (index + olength > static_cast<size_t>(result_size))
+    // The digits and the decimal point if there is more than one digit
+    if (index + olength + static_cast<size_t>(olength > 1) > static_cast<size_t>(result_size))
     {
         return -static_cast<int>(std::errc::value_too_large);
     }
@@ -614,8 +615,14 @@ static inline int generic_to_chars(const struct floating_decimal_128 v, char* re
                 index = static_cast<size_t>(precision) + 2 + static_cast<size_t>(v.sign); // In scientific format the precision is just the decimal places
             }
 
+            // The cut can be one past the digits
+            if (index > static_cast<size_t>(result_size))
+            {
+                return -static_cast<int>(std::errc::value_too_large);
+            }
+
             // Now we need to see if we need to round
-            if (result[index] >= '5' && index < olength + 1 + static_cast<size_t>(v.sign))
+            if (index < olength + 1 + static_cast<size_t>(v.sign) && result[index] >= '5')
             {
                 bool continue_rounding = false;
                 auto current_index = index;
@@ -660,8 +667,16 @@ static inline int generic_to_chars(const struct floating_decimal_128 v, char* re
     }
 
     // Print the exponent.
-    result[index++] = 'e';
     int32_t exp = v.exponent + static_cast<int32_t>(olength) - 1;
+
+    // The letter, the sign and at least 2 digits
+    const auto exp_digits = static_cast<size_t>(num_digits(exp < 0 ? -exp : exp));
+    if (index + 2 + (exp_digits < 2 ? 2 : exp_digits) > static_cast<size_t>(result_size))
+    {
+        return -static_cast<int>(std::errc::value_too_large);
+    }
+
+    result[index++] = 'e';
     if (exp < 0)
     {
         result[index++] = '-';
