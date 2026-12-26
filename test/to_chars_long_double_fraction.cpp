@@ -35,6 +35,10 @@ static void shortest(const long double value, const char* expected)
 
 static void test_shortest()
 {
+    // binary128 has no explicit leading bit
+    shortest(1.0L, "1");
+    shortest(123.0L, "123");
+    shortest(100.5L, "100.5");
     shortest(1.25L, "1.25");
     shortest(-1.25L, "-1.25");
     shortest(1.5L, "1.5");
