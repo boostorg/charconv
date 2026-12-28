@@ -652,7 +652,7 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
 
     auto abs_value = std::abs(value);
     constexpr auto max_fractional_value = std::is_same<Real, double>::value ? static_cast<Real>(1e16) : static_cast<Real>(1e7);
-    constexpr auto min_fractional_value = static_cast<Real>(1) / static_cast<Real>(100000); // 1e-1 takes more characters than 0.1
+    constexpr auto min_fractional_value = static_cast<Real>(1) / static_cast<Real>(10000); // General format uses fixed notation down to 1e-4.
     constexpr auto max_value = static_cast<Real>((std::numeric_limits<Unsigned_Integer>::max)());
 
     // Unspecified precision so we always go with the shortest representation
@@ -660,7 +660,7 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
     {
         if (fmt == boost::charconv::chars_format::general)
         {
-            if (abs_value > min_fractional_value && abs_value < max_fractional_value)
+            if (abs_value >= min_fractional_value && abs_value < max_fractional_value)
             {
                 return to_chars_fixed_impl(first, last, value, fmt, precision);
             }
@@ -675,6 +675,20 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
             }
             else
             {
+                // Dragonbox needs room for intermediate digits even if the final text fits.
+                constexpr int scratch_size = boost::charconv::limits<Real>::max_chars10;
+                if (last - first < scratch_size)
+                {
+                    char scratch[scratch_size];
+                    const auto r = boost::charconv::detail::dragonbox_to_chars(value, scratch, scratch + scratch_size, fmt);
+                    if (!r || r.ptr - scratch > last - first)
+                    {
+                        return {last, std::errc::value_too_large};
+                    }
+                    const auto size = static_cast<std::size_t>(r.ptr - scratch);
+                    std::memcpy(first, scratch, size);
+                    return {first + size, std::errc()};
+                }
                 return boost::charconv::detail::dragonbox_to_chars(value, first, last, fmt);
             }
         }
