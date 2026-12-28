@@ -228,6 +228,12 @@ inline to_chars_result to_chars_printf_impl<__float128>(char* first, char* last,
         return {last, static_cast<std::errc>(errno)};
     }
 
+    // snprintf returns the length of the whole text, and it needs one more byte for the null terminator
+    if (rv >= last - first)
+    {
+        return {last, std::errc::value_too_large};
+    }
+
     return {first + rv, std::errc()};
 }
 
