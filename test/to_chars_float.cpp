@@ -98,6 +98,24 @@ void non_finite_values(boost::charconv::chars_format fmt = boost::charconv::char
     BOOST_TEST_CSTR_EQ(buffer6, "-nan(snan)");
 }
 
+// Same values through the overload that takes a format but no precision
+template <typename T>
+void non_finite_values_without_precision(boost::charconv::chars_format fmt)
+{
+    const T values[] = {std::numeric_limits<T>::infinity(), -std::numeric_limits<T>::infinity(),
+                        std::numeric_limits<T>::quiet_NaN(), -std::numeric_limits<T>::quiet_NaN(),
+                        std::numeric_limits<T>::signaling_NaN(), -std::numeric_limits<T>::signaling_NaN()};
+    const char* expected[] = {"inf", "-inf", "nan", "-nan(ind)", "nan(snan)", "-nan(snan)"};
+
+    for (std::size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+    {
+        char buffer[256] {};
+        auto r = boost::charconv::to_chars(buffer, buffer + sizeof(buffer), values[i], fmt);
+        BOOST_TEST(r.ec == std::errc());
+        BOOST_TEST_CSTR_EQ(buffer, expected[i]);
+    }
+}
+
 template <typename T>
 void fixed_values()
 {
@@ -303,6 +321,15 @@ int main()
     non_finite_values<double>(boost::charconv::chars_format::hex, 2);
     non_finite_values<double>(boost::charconv::chars_format::fixed);
     non_finite_values<double>(boost::charconv::chars_format::fixed, 2);
+
+    non_finite_values_without_precision<float>(boost::charconv::chars_format::general);
+    non_finite_values_without_precision<float>(boost::charconv::chars_format::scientific);
+    non_finite_values_without_precision<float>(boost::charconv::chars_format::hex);
+    non_finite_values_without_precision<float>(boost::charconv::chars_format::fixed);
+    non_finite_values_without_precision<double>(boost::charconv::chars_format::general);
+    non_finite_values_without_precision<double>(boost::charconv::chars_format::scientific);
+    non_finite_values_without_precision<double>(boost::charconv::chars_format::hex);
+    non_finite_values_without_precision<double>(boost::charconv::chars_format::fixed);
 
     // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=57484
     #if !(defined(__GNUC__) && __GNUC__ == 4 && __GNUC_MINOR__ < 9 && defined(__i686__)) && !defined(BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE)
