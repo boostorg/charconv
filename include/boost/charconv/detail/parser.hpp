@@ -111,6 +111,10 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
     //
     // This is nested ifs rather than a big one-liner to ensure that once we hit an invalid character
     // or an end of buffer we return the correct value of next
+    //
+    // As with strtod, "infinity" is read in full when it is there, and "nan" takes a following
+    // "(n-char-sequence)" only when the closing parenthesis is found, so that ptr points past all
+    // of the text that was used
     if (next != last && (*next == 'i' || *next == 'I'))
     {
         ++next;
@@ -119,6 +123,21 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
             ++next;
             if (next != last && (*next == 'f' || *next == 'F'))
             {
+                ++next;
+
+                constexpr char inity[] = "inity";
+                auto inity_end = next;
+                std::size_t matched = 0;
+                while (matched < 5 && inity_end != last && (*inity_end == inity[matched] || *inity_end == inity[matched] - ('a' - 'A')))
+                {
+                    ++inity_end;
+                    ++matched;
+                }
+                if (matched == 5)
+                {
+                    next = inity_end;
+                }
+
                 significand = 0;
                 return {next, std::errc::value_too_large};
             }
@@ -135,25 +154,29 @@ inline from_chars_result parser(const char* first, const char* last, bool& sign,
             if (next != last && (*next == 'n' || *next == 'N'))
             {
                 ++next;
-                if (next != last && (*next == '('))
+
+                // nan(snan) gives a signaling NaN, anything else a quiet NaN
+                significand = 0;
+                if (next != last && *next == '(')
                 {
-                    ++next;
-                    if (next != last && (*next == 's' || *next == 'S'))
+                    auto sequence_end = next + 1;
+                    while (sequence_end != last && (is_integer_char(*sequence_end) || (*sequence_end >= 'a' && *sequence_end <= 'z') ||
+                                                    (*sequence_end >= 'A' && *sequence_end <= 'Z') || *sequence_end == '_'))
                     {
-                        significand = 1;
-                        return {next, std::errc::not_supported};
+                        ++sequence_end;
                     }
-                    else if (next != last && (*next == 'i' || *next == 'I'))
+
+                    if (sequence_end != last && *sequence_end == ')')
                     {
-                        significand = 0;
-                        return {next, std::errc::not_supported};
+                        if (next + 1 != sequence_end && (next[1] == 's' || next[1] == 'S'))
+                        {
+                            significand = 1;
+                        }
+                        next = sequence_end + 1;
                     }
                 }
-                else
-                {
-                    significand = 0;
-                    return {next, std::errc::not_supported};
-                }
+
+                return {next, std::errc::not_supported};
             }
         }
 

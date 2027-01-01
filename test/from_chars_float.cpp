@@ -81,6 +81,40 @@ void spot_check_invalid_argument(const std::string& buffer, boost::charconv::cha
     BOOST_TEST(r.ec == std::errc::invalid_argument);
 }
 
+// ptr must point just past the text that was read, as with strtod
+template <typename T>
+void spot_check_non_finite_end(const std::string& buffer, boost::charconv::chars_format fmt, std::size_t expected_length, bool expected_nan)
+{
+    T v {};
+    auto r = boost::charconv::from_chars(buffer.c_str(), buffer.c_str() + buffer.size(), v, fmt);
+    BOOST_TEST(r.ec == std::errc());
+    BOOST_TEST_EQ(static_cast<std::size_t>(r.ptr - buffer.c_str()), expected_length);
+    BOOST_TEST_EQ(static_cast<bool>(std::isnan(v)), expected_nan);
+    BOOST_TEST_EQ(static_cast<bool>(std::isinf(v)), !expected_nan);
+}
+
+template <typename T>
+void test_non_finite_end(boost::charconv::chars_format fmt)
+{
+    spot_check_non_finite_end<T>("inf", fmt, 3, false);
+    spot_check_non_finite_end<T>("-INF", fmt, 4, false);
+    spot_check_non_finite_end<T>("infinity", fmt, 8, false);
+    spot_check_non_finite_end<T>("-Infinity", fmt, 9, false);
+    spot_check_non_finite_end<T>("INFINITY,1", fmt, 8, false);
+    spot_check_non_finite_end<T>("infin", fmt, 3, false);
+    spot_check_non_finite_end<T>("inf,1", fmt, 3, false);
+
+    spot_check_non_finite_end<T>("nan", fmt, 3, true);
+    spot_check_non_finite_end<T>("-NAN,1", fmt, 4, true);
+    spot_check_non_finite_end<T>("nan(snan)", fmt, 9, true);
+    spot_check_non_finite_end<T>("-nan(ind)", fmt, 9, true);
+    spot_check_non_finite_end<T>("nan(123_abc),1", fmt, 12, true);
+    spot_check_non_finite_end<T>("nan()", fmt, 5, true);
+    spot_check_non_finite_end<T>("nan(", fmt, 3, true);
+    spot_check_non_finite_end<T>("nan(abc", fmt, 3, true);
+    spot_check_non_finite_end<T>("nan(a-b)", fmt, 3, true);
+}
+
 template <typename T>
 void test_empty_hex_range()
 {
@@ -1913,6 +1947,9 @@ int main()
         spot_check_invalid_argument<double>(" 1.23", fmt);
         spot_check_invalid_argument<double>("  1.23", fmt);
 
+        test_non_finite_end<float>(fmt);
+        test_non_finite_end<double>(fmt);
+
         #ifndef BOOST_CHARCONV_UNSUPPORTED_LONG_DOUBLE
         spot_check_nan<long double>("nan", fmt);
         spot_check_nan<long double>("-nan", fmt);
@@ -1927,6 +1964,7 @@ int main()
         spot_check_nan<long double>("-nan(ind)", fmt);
         spot_check_invalid_argument<long double>(" 1.23", fmt);
         spot_check_invalid_argument<long double>("  1.23", fmt);
+        test_non_finite_end<long double>(fmt);
         #endif
     }
 
