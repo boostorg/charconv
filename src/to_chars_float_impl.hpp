@@ -217,6 +217,34 @@ inline std::uint64_t extract_exp<long double, uint128>(long double, uint128 uint
 
 #endif
 
+// Zero has no leading one bit for to_chars_hex to print, so it is written here as "0p+0",
+// with an optional sign and as many zeros after the point as the precision asks for
+inline to_chars_result to_chars_hex_zero(char* first, char* last, bool is_negative, int precision) noexcept
+{
+    const std::ptrdiff_t fraction_digits = precision > 0 ? static_cast<std::ptrdiff_t>(precision) : 0;
+    const std::ptrdiff_t total_length = static_cast<std::ptrdiff_t>(is_negative) + 4 + (fraction_digits > 0 ? fraction_digits + 1 : 0);
+    if (last - first < total_length)
+    {
+        return {last, std::errc::value_too_large};
+    }
+
+    if (is_negative)
+    {
+        *first++ = '-';
+    }
+
+    *first++ = '0';
+    if (fraction_digits > 0)
+    {
+        *first++ = '.';
+        std::memset(first, '0', static_cast<std::size_t>(fraction_digits));
+        first += fraction_digits;
+    }
+
+    std::memcpy(first, "p+0", 3); // NOLINT : No null terminator is purposeful
+    return {first + 3, std::errc()};
+}
+
 template <typename Real>
 to_chars_result to_chars_hex(char* first, char* last, Real value, int precision) noexcept
 {
@@ -746,22 +774,7 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
             // The dragonbox impl will return the correct type of NaN
             return boost::charconv::detail::dragonbox_to_chars(value, first, last, chars_format::general);
         case FP_ZERO:
-        {
-            const bool is_negative = std::signbit(value);
-
-            // "0p+0" with an optional sign
-            if (last - first < 4 + static_cast<std::ptrdiff_t>(is_negative))
-            {
-                return {last, std::errc::value_too_large};
-            }
-
-            if (is_negative)
-            {
-                *first++ = '-';
-            }
-            std::memcpy(first, "0p+0", 4); // NOLINT : No null terminator is purposeful
-            return {first + 4, std::errc()};
-        }
+            return boost::charconv::detail::to_chars_hex_zero(first, last, std::signbit(value), precision);
         default:
             // Do nothing
             (void)precision;
@@ -827,6 +840,11 @@ to_chars_result to_chars_float_impl(char* first, char* last, long double value, 
     }
     else if (fmt == boost::charconv::chars_format::hex)
     {
+        if (classification == FP_ZERO)
+        {
+            return boost::charconv::detail::to_chars_hex_zero(first, last, std::signbit(value), precision);
+        }
+
         return boost::charconv::detail::to_chars_hex(first, last, value, precision);
     }
     else if (fmt == boost::charconv::chars_format::fixed)
@@ -896,6 +914,13 @@ to_chars_result to_chars_float_impl(char* first, char* last, __float128 value, c
     }
     else if (fmt == boost::charconv::chars_format::hex)
     {
+        if (value == 0)
+        {
+            IEEEbinary128 bits;
+            std::memcpy(&bits, &value, sizeof(value));
+            return boost::charconv::detail::to_chars_hex_zero(first, last, bits.sign, precision);
+        }
+
         return boost::charconv::detail::to_chars_hex(first, last, value, precision);
     }
     else if (fmt == boost::charconv::chars_format::fixed)
@@ -952,6 +977,11 @@ to_chars_result to_chars_16_bit_float_impl(char* first, char* last, T value, cha
     }
     else if (fmt == boost::charconv::chars_format::hex)
     {
+        if (classification == FP_ZERO)
+        {
+            return boost::charconv::detail::to_chars_hex_zero(first, last, std::signbit(value), precision);
+        }
+
         return boost::charconv::detail::to_chars_hex(first, last, value, precision);
     }
     else if (fmt == boost::charconv::chars_format::fixed)

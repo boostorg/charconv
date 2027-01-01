@@ -87,6 +87,7 @@ run to_chars_float_subnormal.cpp ;
 run to_chars_float_short_buffer.cpp ;
 run to_chars_float_exact_fit.cpp ;
 run to_chars_float_hex_negative_subnormal.cpp ;
+run to_chars_float_hex_zero.cpp ;
 compile to_chars_integer_constexpr_all_bits.cpp ;
 run to_chars_float_precision_overflow.cpp ;
 run to_chars_long_double_fraction.cpp ;
