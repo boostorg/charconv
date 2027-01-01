@@ -698,6 +698,13 @@ to_chars_result to_chars_float_impl(char* first, char* last, Real value, chars_f
         }
         else if (fmt == boost::charconv::chars_format::fixed)
         {
+            const int classification = std::fpclassify(value);
+            if (classification == FP_INFINITE || classification == FP_NAN)
+            {
+                // The dragonbox impl will return the correct type of NaN
+                return boost::charconv::detail::dragonbox_to_chars(value, first, last, fmt);
+            }
+
             return to_chars_fixed_impl(first, last, value, fmt, precision);
         }
     }
